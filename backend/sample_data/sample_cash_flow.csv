@@ -1,0 +1,4 @@
+source_row_id,entry_date,direction,amount,currency,category,description,payment_method,reference_number,account_code,customer,vendor,status
+CF-9001,2026-11-06,inflow,185000.00,EGP,operating,Customer wire settlement INV-2026-9001,Bank Transfer,CR-9001,1010,Heliopolis Trading Group,,posted
+CF-9002,2026-11-15,outflow,41200.00,EGP,operating,Cloud hosting disbursement BILL-2026-4401,Corporate Wire,PAY-4401,1010,,CloudScale MEA,posted
+CF-9003,2026-11-23,outflow,12800.00,EGP,financing,Facility interest debit BILL-2026-4402,Direct Debit,PAY-4402,1010,,Commercial Bank Egypt,posted

@@ -1,0 +1,411 @@
+import type {
+  BudgetSummaryRecord,
+  BudgetVsActualResponse,
+  CashFlowAnalyticsResponse,
+  Category,
+  Company,
+  DataSource,
+  Department,
+  ExpenseAnalyticsResponse,
+  FilePreviewResponse,
+  FileUploadResponse,
+  ImportConfirmResponse,
+  ImportErrorItem,
+  ImportJob,
+  LookupEntity,
+  OverviewResponse,
+  ReportResponse,
+  ReportType,
+  RevenueAnalyticsResponse,
+  SqlTableInfo,
+  SqlTablePreviewResponse,
+  SqlTestResponse,
+  TokenResponse,
+  TransactionDetailResponse,
+  TransactionListResponse,
+  UserProfile,
+} from "../types/api";
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8001/api/v1";
+
+export class ApiError extends Error {
+  status: number;
+  detail: string;
+
+  constructor(status: number, detail: string) {
+    super(detail);
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+let authToken: string | null = localStorage.getItem("sl_token");
+let activeCompanyId: string | null = localStorage.getItem("sl_company_id");
+
+export function setApiAuthToken(token: string | null) {
+  authToken = token;
+  if (token) {
+    localStorage.setItem("sl_token", token);
+  } else {
+    localStorage.removeItem("sl_token");
+  }
+}
+
+export function getApiAuthToken(): string | null {
+  return authToken;
+}
+
+export function setApiCompanyId(companyId: string | null) {
+  activeCompanyId = companyId;
+  if (companyId) {
+    localStorage.setItem("sl_company_id", companyId);
+  } else {
+    localStorage.removeItem("sl_company_id");
+  }
+}
+
+function buildQuery(params?: Record<string, string | number | boolean | null | undefined>): string {
+  if (!params) return "";
+  const sp = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== "") {
+      sp.set(k, String(v));
+    }
+  });
+  const s = sp.toString();
+  return s ? `?${s}` : "";
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit & { includeCompany?: boolean } = {}
+): Promise<T> {
+  const { includeCompany = true, headers: extraHeaders, ...rest } = options;
+  const headers: Record<string, string> = {
+    ...(extraHeaders as Record<string, string>),
+  };
+  if (authToken) {
+    headers["Authorization"] = `Bearer ${authToken}`;
+  }
+  if (includeCompany && activeCompanyId) {
+    headers["X-Company-Id"] = activeCompanyId;
+  }
+  if (!(rest.body instanceof FormData) && rest.body !== undefined && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...rest,
+    headers,
+  });
+
+  if (res.status === 204) {
+    return undefined as unknown as T;
+  }
+
+  const contentType = res.headers.get("content-type") || "";
+  if (!res.ok) {
+    let detail = `Request failed (${res.status})`;
+    if (contentType.includes("application/json")) {
+      try {
+        const body = await res.json();
+        detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || body);
+      } catch {
+        // ignore parse failure
+      }
+    } else {
+      detail = (await res.text()) || detail;
+    }
+    throw new ApiError(res.status, detail);
+  }
+
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  // Auth
+  login: (email: string, password: string) =>
+    request<TokenResponse>("/auth/login", {
+      method: "POST",
+      includeCompany: false,
+      body: JSON.stringify({ email, password }),
+    }),
+
+  register: (payload: {
+    email: string;
+    full_name: string;
+    password: string;
+    company_name?: string;
+    base_currency?: string;
+  }) =>
+    request<TokenResponse>("/auth/register", {
+      method: "POST",
+      includeCompany: false,
+      body: JSON.stringify(payload),
+    }),
+
+  demoLogin: () =>
+    request<TokenResponse>("/auth/demo-login", {
+      method: "POST",
+      includeCompany: false,
+    }),
+
+  getMe: () => request<UserProfile>("/auth/me", { includeCompany: false }),
+
+  updateMe: (payload: { full_name?: string; job_title?: string }) =>
+    request<UserProfile>("/auth/me", {
+      method: "PATCH",
+      includeCompany: false,
+      body: JSON.stringify(payload),
+    }),
+
+  // Companies & Settings
+  listCompanies: () => request<Company[]>("/companies", { includeCompany: false }),
+
+  createCompany: (payload: {
+    name: string;
+    base_currency: string;
+    fiscal_year_start_month: number;
+    industry?: string;
+    country?: string;
+    tax_id?: string;
+  }) =>
+    request<Company>("/companies", {
+      method: "POST",
+      includeCompany: false,
+      body: JSON.stringify(payload),
+    }),
+
+  getCompanySettings: () => request<Company>("/settings/company"),
+
+  updateCompanySettings: (payload: Partial<Company>) =>
+    request<Company>("/settings/company", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  listDepartments: () => request<Department[]>("/settings/departments"),
+  createDepartment: (payload: { name: string; code?: string }) =>
+    request<Department>("/settings/departments", { method: "POST", body: JSON.stringify(payload) }),
+  deleteDepartment: (id: string) =>
+    request<void>(`/settings/departments/${id}`, { method: "DELETE" }),
+
+  listCategories: (type?: string) =>
+    request<Category[]>(`/settings/categories${buildQuery({ type })}`),
+  createCategory: (payload: {
+    name: string;
+    type: "revenue" | "expense";
+    classification: "operating" | "non_operating";
+    code?: string;
+  }) => request<Category>("/settings/categories", { method: "POST", body: JSON.stringify(payload) }),
+  deleteCategory: (id: string) =>
+    request<void>(`/settings/categories/${id}`, { method: "DELETE" }),
+
+  listCustomers: () => request<LookupEntity[]>("/settings/customers"),
+  listVendors: () => request<LookupEntity[]>("/settings/vendors"),
+
+  listBudgets: () => request<BudgetSummaryRecord[]>("/budgets"),
+  createBudget: (payload: {
+    name: string;
+    fiscal_year: number;
+    period_type: "monthly" | "quarterly" | "annual";
+    currency: string;
+    status: "draft" | "active" | "archived";
+    lines: Array<{
+      department_id?: string | null;
+      category_id?: string | null;
+      line_type: "revenue" | "expense";
+      period_start: string;
+      period_end: string;
+      planned_amount: string;
+      notes?: string;
+    }>;
+  }) => request<BudgetSummaryRecord>("/budgets", { method: "POST", body: JSON.stringify(payload) }),
+
+  // Analytics
+  getOverview: (params: { start_date: string; end_date: string; currency?: string }) =>
+    request<OverviewResponse>(`/analytics/overview${buildQuery(params)}`),
+
+  getRevenueAnalytics: (params: {
+    start_date: string;
+    end_date: string;
+    currency?: string;
+    customer_id?: string;
+    category_id?: string;
+    department_id?: string;
+  }) => request<RevenueAnalyticsResponse>(`/analytics/revenue${buildQuery(params)}`),
+
+  getExpenseAnalytics: (params: {
+    start_date: string;
+    end_date: string;
+    currency?: string;
+    vendor_id?: string;
+    category_id?: string;
+    department_id?: string;
+  }) => request<ExpenseAnalyticsResponse>(`/analytics/expenses${buildQuery(params)}`),
+
+  getCashFlowAnalytics: (params: {
+    start_date: string;
+    end_date: string;
+    currency?: string;
+    direction?: string;
+    category?: string;
+  }) => request<CashFlowAnalyticsResponse>(`/analytics/cash-flow${buildQuery(params)}`),
+
+  getBudgetVsActual: (params: {
+    start_date: string;
+    end_date: string;
+    currency?: string;
+    budget_id?: string;
+  }) => request<BudgetVsActualResponse>(`/analytics/budget-vs-actual${buildQuery(params)}`),
+
+  // Transactions
+  listTransactions: (params: Record<string, string | number | undefined>) =>
+    request<TransactionListResponse>(`/transactions${buildQuery(params)}`),
+
+  getTransactionDetail: (id: string) => request<TransactionDetailResponse>(`/transactions/${id}`),
+
+  // Data Sources & Imports
+  listDataSources: () => request<DataSource[]>("/data-sources"),
+  deleteDataSource: (id: string) => request<void>(`/data-sources/${id}`, { method: "DELETE" }),
+  listImportJobs: (sourceId?: string) =>
+    request<ImportJob[]>(`/imports/jobs${buildQuery({ source_id: sourceId })}`),
+  listImportJobErrors: (jobId: string) =>
+    request<ImportErrorItem[]>(`/imports/jobs/${jobId}/errors`),
+
+  uploadImportFile: (file: File, sourceName: string, targetEntity: "transactions" | "cash_flow_entries") => {
+    const fd = new FormData();
+    fd.append("file", file);
+    if (sourceName.trim()) fd.append("source_name", sourceName.trim());
+    fd.append("target_entity", targetEntity);
+    return request<FileUploadResponse>("/imports/upload", { method: "POST", body: fd });
+  },
+
+  inspectImportSheet: (
+    jobId: string,
+    payload: { sheet_name?: string | null; target_entity: "transactions" | "cash_flow_entries" }
+  ) =>
+    request<FileUploadResponse>(`/imports/${jobId}/inspect`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  previewFileImport: (
+    jobId: string,
+    payload: {
+      sheet_name?: string | null;
+      target_entity: "transactions" | "cash_flow_entries";
+      column_mapping: Record<string, string>;
+      default_currency?: string;
+    }
+  ) =>
+    request<FilePreviewResponse>(`/imports/${jobId}/preview`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  confirmFileImport: (
+    jobId: string,
+    payload: {
+      confirm: boolean;
+      sheet_name?: string | null;
+      target_entity: "transactions" | "cash_flow_entries";
+      column_mapping: Record<string, string>;
+      default_currency?: string;
+    }
+  ) =>
+    request<ImportConfirmResponse>(`/imports/${jobId}/confirm`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  // SQL Connectors
+  testSqlConnection: (payload: {
+    name: string;
+    source_type: "postgresql" | "mysql";
+    host: string;
+    port: number;
+    database: string;
+    username: string;
+    password: string;
+    ssl_mode: string;
+  }) => request<SqlTestResponse>("/data-sources/sql/test", { method: "POST", body: JSON.stringify(payload) }),
+
+  createSqlSource: (payload: {
+    name: string;
+    source_type: "postgresql" | "mysql";
+    host: string;
+    port: number;
+    database: string;
+    username: string;
+    password: string;
+    ssl_mode: string;
+  }) => request<DataSource>("/data-sources/sql", { method: "POST", body: JSON.stringify(payload) }),
+
+  discoverSqlSchemas: (sourceId: string) =>
+    request<{ data_source_id: string; source_type: string; tables: SqlTableInfo[] }>(
+      `/data-sources/${sourceId}/sql/schemas`
+    ),
+
+  previewSqlTable: (
+    sourceId: string,
+    payload: { schema_name: string; table_name: string; limit?: number },
+    targetEntity = "transactions"
+  ) =>
+    request<SqlTablePreviewResponse>(
+      `/data-sources/${sourceId}/sql/preview${buildQuery({ target_entity: targetEntity })}`,
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
+
+  saveSqlMapping: (
+    sourceId: string,
+    payload: {
+      schema_name: string;
+      table_name: string;
+      target_entity: "transactions" | "cash_flow_entries";
+      column_mapping: Record<string, string>;
+      sync_cursor_column?: string | null;
+      default_currency?: string;
+    }
+  ) =>
+    request<DataSource>(`/data-sources/${sourceId}/sql/mapping`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
+  triggerSqlSync: (sourceId: string) =>
+    request<ImportConfirmResponse>(`/data-sources/${sourceId}/sql/sync`, { method: "POST" }),
+
+  // Reports
+  getReportPreview: (
+    reportType: ReportType,
+    params: { start_date: string; end_date: string; currency?: string }
+  ) => request<ReportResponse>(`/reports/${reportType}${buildQuery(params)}`),
+
+  downloadReport: async (
+    reportType: ReportType,
+    format: "csv" | "pdf",
+    params: { start_date: string; end_date: string; currency?: string }
+  ) => {
+    const headers: Record<string, string> = {};
+    if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+    if (activeCompanyId) headers["X-Company-Id"] = activeCompanyId;
+    const url = `${API_BASE}/reports/${reportType}/export${buildQuery({ ...params, format })}`;
+    const res = await fetch(url, { headers });
+    if (!res.ok) {
+      throw new ApiError(res.status, `Export failed (${res.status})`);
+    }
+    const blob = await res.blob();
+    const disposition = res.headers.get("content-disposition") || "";
+    const match = disposition.match(/filename="([^"]+)"/);
+    const filename = match ? match[1] : `smartledger_${reportType}.${format}`;
+    const objectUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = objectUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(objectUrl);
+  },
+};

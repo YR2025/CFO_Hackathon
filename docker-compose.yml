@@ -1,0 +1,51 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: smartledger-postgres
+    environment:
+      POSTGRES_USER: smartledger
+      POSTGRES_PASSWORD: smartledger_dev_password
+      POSTGRES_DB: smartledger
+    ports:
+      - "5433:5432"
+    volumes:
+      - smartledger_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartledger -d smartledger"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: smartledger-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://smartledger:smartledger_dev_password@postgres:5432/smartledger
+      JWT_SECRET_KEY: dev-only-change-in-production-secret-key-please
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+      CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000
+      AUTO_SEED_DEMO: "true"
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./backend/storage:/app/storage
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: smartledger-frontend
+    depends_on:
+      - backend
+    environment:
+      VITE_API_BASE_URL: http://localhost:8001/api/v1
+    ports:
+      - "5173:5173"
+
+volumes:
+  smartledger_pgdata:

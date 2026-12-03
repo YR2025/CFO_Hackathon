@@ -1,0 +1,6 @@
+source_row_id,transaction_date,type,description,amount,currency,category,department,customer,vendor,product_or_service,status,payment_status,outstanding_amount,operating_classification,reference_number
+EXT-1001,2026-11-05,revenue,Q4 Enterprise Platform Subscription,185000.00,EGP,Enterprise Subscriptions,Sales & Commercial,Heliopolis Trading Group,,SmartERP Core,posted,paid,0.00,operating,INV-2026-9001
+EXT-1002,2026-11-12,revenue,Data Warehouse Onboarding Package,92500.00,EGP,Implementation & Advisory,Operations & Fulfillment,Delta MedTech,,Onboarding Pro,posted,unpaid,92500.00,operating,INV-2026-9002
+EXT-1003,2026-11-14,expense,Managed Cloud Production Nodes,41200.00,EGP,Cloud & Infrastructure,Engineering & Product,,CloudScale MEA,,posted,paid,0.00,operating,BILL-2026-4401
+EXT-1004,2026-11-22,expense,Credit Facility Interest Expense,12800.00,EGP,Bank Debt Interest,Finance & G&A,,Commercial Bank Egypt,,posted,paid,0.00,non_operating,BILL-2026-4402
+EXT-1005,2026-11-26,expense,Q4 Partner Marketing Campaign,34500.00,EGP,Performance Marketing,Marketing & Growth,,Crescent Media,,posted,unpaid,34500.00,operating,BILL-2026-4403
