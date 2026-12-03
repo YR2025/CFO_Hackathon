@@ -85,11 +85,15 @@ class OverviewResponse(BaseModel):
 
     total_revenue: str
     operating_revenue: str
+    non_operating_revenue: str = "0.00"
     total_expenses: str
     operating_expenses: str
     non_operating_expenses: str
+    net_non_operating: str = "0.00"
     operating_profit: str
     net_profit: str
+    total_adjustments: str = "0.00"
+    adjustments_count: int = 0
     profit_margin_pct: str | None = None
     operating_margin_pct: str | None = None
     cash_balance: str

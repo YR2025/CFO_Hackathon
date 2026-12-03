@@ -18,7 +18,7 @@ from app.schemas.analytics import (
     TransactionListItem,
     TransactionListResponse,
 )
-from app.services.analytics import d_quant, d_str
+from app.services.analytics import d_quant, d_str, resolve_transaction_category_name
 
 router = APIRouter(prefix="/transactions", tags=["Transactions"])
 
@@ -31,7 +31,7 @@ def _to_list_item(tx: Transaction) -> TransactionListItem:
         type=tx.type,
         description=tx.description,
         category_id=tx.category_id,
-        category_name=tx.category.name if tx.category else None,
+        category_name=resolve_transaction_category_name(tx),
         department_id=tx.department_id,
         department_name=tx.department.name if tx.department else None,
         customer_id=tx.customer_id,

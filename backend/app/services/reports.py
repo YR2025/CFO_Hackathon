@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Company
 from app.schemas.reports import ReportLine, ReportResponse, ReportType
-from app.services.analytics import FinancialAnalyticsService
+from app.services.analytics import FinancialAnalyticsService, d_str
 
 
 def build_report(
@@ -40,29 +40,46 @@ def build_report(
         overview = FinancialAnalyticsService.get_overview(db, company, start_date, end_date, selected_currency)
         rev = FinancialAnalyticsService.get_revenue_analytics(db, company, start_date, end_date, selected_currency)
         exp = FinancialAnalyticsService.get_expense_analytics(db, company, start_date, end_date, selected_currency)
+        adj_total, adj_count, adj_by_category = FinancialAnalyticsService.get_adjustment_breakdown(
+            db, company, start_date, end_date, selected_currency
+        )
 
         summary = {
             "total_revenue": overview.total_revenue,
             "operating_revenue": overview.operating_revenue,
+            "non_operating_revenue": overview.non_operating_revenue,
             "total_expenses": overview.total_expenses,
             "operating_expenses": overview.operating_expenses,
             "non_operating_expenses": overview.non_operating_expenses,
+            "net_non_operating": overview.net_non_operating,
             "operating_profit": overview.operating_profit,
+            "total_adjustments": d_str(adj_total),
+            "adjustments_count": adj_count,
             "net_profit": overview.net_profit,
             "profit_margin_pct": overview.profit_margin_pct,
+            "operating_margin_pct": overview.operating_margin_pct,
         }
 
+        # 1. Operating Revenue
         for cat in rev.by_category:
-            lines.append(
-                ReportLine(
-                    section="Revenue",
-                    label=cat.name,
-                    amount=cat.amount,
-                    notes=f"{cat.classification or 'operating'} ({cat.transaction_count} txns)",
+            if (cat.classification or "operating") == "operating":
+                lines.append(
+                    ReportLine(
+                        section="Operating Revenue",
+                        label=cat.name,
+                        amount=cat.amount,
+                        notes=f"operating ({cat.transaction_count} txns)",
+                    )
                 )
+        lines.append(
+            ReportLine(
+                section="Operating Revenue",
+                label="Total Operating Revenue",
+                amount=overview.operating_revenue,
             )
-        lines.append(ReportLine(section="Revenue", label="Total Revenue", amount=overview.total_revenue))
+        )
 
+        # 2. Operating Expenses
         for cat in exp.by_category:
             if (cat.classification or "operating") == "operating":
                 lines.append(
@@ -73,9 +90,46 @@ def build_report(
                         notes=f"operating ({cat.transaction_count} txns)",
                     )
                 )
-        lines.append(ReportLine(section="Operating Expenses", label="Total Operating Expenses", amount=overview.operating_expenses))
-        lines.append(ReportLine(section="Profitability", label="Operating Profit", amount=overview.operating_profit))
+        lines.append(
+            ReportLine(
+                section="Operating Expenses",
+                label="Total Operating Expenses",
+                amount=overview.operating_expenses,
+            )
+        )
 
+        # 3. Operating Profit
+        lines.append(
+            ReportLine(
+                section="Profitability",
+                label="Operating Profit",
+                amount=overview.operating_profit,
+                notes=(
+                    f"Operating Margin: {overview.operating_margin_pct + '%' if overview.operating_margin_pct is not None else 'N/A'}"
+                ),
+            )
+        )
+
+        # 4. Non-Operating Income
+        for cat in rev.by_category:
+            if cat.classification == "non_operating":
+                lines.append(
+                    ReportLine(
+                        section="Non-Operating Income",
+                        label=cat.name,
+                        amount=cat.amount,
+                        notes=f"non_operating ({cat.transaction_count} txns)",
+                    )
+                )
+        lines.append(
+            ReportLine(
+                section="Non-Operating Income",
+                label="Total Non-Operating Income",
+                amount=overview.non_operating_revenue,
+            )
+        )
+
+        # 5. Non-Operating Expenses
         for cat in exp.by_category:
             if cat.classification == "non_operating":
                 lines.append(
@@ -86,7 +140,15 @@ def build_report(
                         notes=f"non_operating ({cat.transaction_count} txns)",
                     )
                 )
-        lines.append(ReportLine(section="Non-Operating Expenses", label="Total Non-Operating Expenses", amount=overview.non_operating_expenses))
+        lines.append(
+            ReportLine(
+                section="Non-Operating Expenses",
+                label="Total Non-Operating Expenses",
+                amount=overview.non_operating_expenses,
+            )
+        )
+
+        # 6. Net Profit & Net Margin
         lines.append(
             ReportLine(
                 section="Profitability",
@@ -95,7 +157,39 @@ def build_report(
                 notes=f"Net Margin: {overview.profit_margin_pct + '%' if overview.profit_margin_pct is not None else 'N/A'}",
             )
         )
-        notes.append("Operating Profit excludes expenses explicitly classified as non_operating.")
+
+        # 7. Adjustments (Dedicated Reconciliation Section below Net Profit)
+        for cat in adj_by_category:
+            lines.append(
+                ReportLine(
+                    section="Adjustments",
+                    label=cat.name,
+                    amount=cat.amount,
+                    notes=f"{cat.classification or 'operating'} ({cat.transaction_count} txns)",
+                )
+            )
+        lines.append(
+            ReportLine(
+                section="Adjustments",
+                label="Total Adjustments",
+                amount=d_str(adj_total),
+                notes=f"{adj_count} posted txns (reconciliation memo; excluded from Net Profit)",
+            )
+        )
+
+        notes.append(
+            "Operating Profit equals Total Operating Revenue minus Total Operating Expenses, excluding all non_operating income and expenses."
+        )
+        notes.append(
+            "Net Profit equals Operating Profit plus Non-Operating Income minus Non-Operating Expenses "
+            "(matching Total Revenue minus Total Expenses on the Executive Overview)."
+        )
+        notes.append(
+            "Posted adjustment transactions (type='adjustment') are reported in the Adjustments reconciliation section "
+            "below Net Profit and are excluded from Net Profit and Net Margin because ledger adjustment entries store "
+            "unsigned positive amounts without a debit/credit sign. Both this P&L report and the Executive Overview "
+            "Net Profit KPI apply this identical convention."
+        )
 
     elif report_type == "revenue":
         title = "Revenue Report"

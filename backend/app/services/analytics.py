@@ -101,8 +101,8 @@ KPI_DEFINITIONS: list[KpiDefinition] = [
     KpiDefinition(
         key="net_profit",
         label="Net Profit",
-        formula="Total Revenue - Total Expenses",
-        notes="Includes all posted operating and non-operating revenue and expenses in the selected period and currency.",
+        formula="Operating Profit + Non-Operating Income - Non-Operating Expenses",
+        notes="Equals Total Revenue minus Total Expenses for posted records in the selected period and currency. Posted adjustment transactions are reported separately in the P&L Adjustments reconciliation section.",
     ),
     KpiDefinition(
         key="profit_margin_pct",
@@ -114,7 +114,7 @@ KPI_DEFINITIONS: list[KpiDefinition] = [
         key="cash_balance",
         label="Closing Cash Balance",
         formula="Opening Cash Accounts Balance + SUM(posted inflows <= end_date) - SUM(posted outflows <= end_date)",
-        notes="Computed strictly from cash account opening balances and posted cash_flow_entries; never inferred from revenue/expenses.",
+        notes="Computed from cash account opening balances and posted cash_flow_entries (including settlements generated for paid/partially paid imported transactions).",
     ),
     KpiDefinition(
         key="accounts_receivable",
@@ -141,6 +141,25 @@ def _effective_classification(tx: Transaction) -> str:
     if tx.category is not None and tx.category.classification in ("operating", "non_operating"):
         return tx.category.classification
     return tx.operating_classification or "operating"
+
+
+def resolve_transaction_category_name(tx: Transaction) -> str | None:
+    """Resolve display category name from relational Category or raw import metadata (notably for adjustments)."""
+    if tx.category is not None and tx.category.name:
+        return tx.category.name
+    if isinstance(tx.raw_metadata, dict):
+        if tx.import_job is not None and isinstance(tx.import_job.column_mapping, dict):
+            mapped_col = tx.import_job.column_mapping.get("category")
+            if mapped_col:
+                raw_val = tx.raw_metadata.get(mapped_col)
+                if raw_val is not None and str(raw_val).strip():
+                    return str(raw_val).strip()
+        lowered = {str(k).strip().lower(): v for k, v in tx.raw_metadata.items()}
+        for candidate in ("category", "category_name", "account_category"):
+            raw_val = lowered.get(candidate)
+            if raw_val is not None and str(raw_val).strip():
+                return str(raw_val).strip()
+    return None
 
 
 def _discover_available_currencies(db: Session, company: Company) -> list[str]:
@@ -323,9 +342,12 @@ class FinancialAnalyticsService:
 
         total_revenue = ZERO
         operating_revenue = ZERO
+        non_operating_revenue = ZERO
         total_expenses = ZERO
         operating_expenses = ZERO
         non_operating_expenses = ZERO
+        total_adjustments = ZERO
+        adjustments_count = 0
 
         monthly_rev: dict[str, Decimal] = defaultdict(lambda: ZERO)
         monthly_exp: dict[str, Decimal] = defaultdict(lambda: ZERO)
@@ -341,6 +363,8 @@ class FinancialAnalyticsService:
                 monthly_rev[mk] += amt
                 if classification == "operating":
                     operating_revenue += amt
+                else:
+                    non_operating_revenue += amt
             elif tx.type == "expense":
                 total_expenses += amt
                 monthly_exp[mk] += amt
@@ -354,15 +378,21 @@ class FinancialAnalyticsService:
                 key = (dept_id, dept_name, None)
                 prev_amt, prev_cnt = exp_by_dept.get(key, (ZERO, 0))
                 exp_by_dept[key] = (d_quant(prev_amt + amt), prev_cnt + 1)
+            elif tx.type == "adjustment":
+                total_adjustments += amt
+                adjustments_count += 1
 
         total_revenue = d_quant(total_revenue)
         operating_revenue = d_quant(operating_revenue)
+        non_operating_revenue = d_quant(non_operating_revenue)
         total_expenses = d_quant(total_expenses)
         operating_expenses = d_quant(operating_expenses)
         non_operating_expenses = d_quant(non_operating_expenses)
+        total_adjustments = d_quant(total_adjustments)
 
         operating_profit = d_quant(operating_revenue - operating_expenses)
-        net_profit = d_quant(total_revenue - total_expenses)
+        net_non_operating = d_quant(non_operating_revenue - non_operating_expenses)
+        net_profit = d_quant(operating_profit + net_non_operating)
         profit_margin_pct = pct_str(net_profit, total_revenue)
         operating_margin_pct = pct_str(operating_profit, operating_revenue)
 
@@ -439,7 +469,7 @@ class FinancialAnalyticsService:
                 transaction_date=tx.transaction_date,
                 type=tx.type,
                 description=tx.description,
-                category_name=tx.category.name if tx.category else None,
+                category_name=resolve_transaction_category_name(tx),
                 department_name=tx.department.name if tx.department else None,
                 counterparty_name=(
                     tx.customer.name
@@ -492,11 +522,15 @@ class FinancialAnalyticsService:
             has_data=has_data,
             total_revenue=d_str(total_revenue),
             operating_revenue=d_str(operating_revenue),
+            non_operating_revenue=d_str(non_operating_revenue),
             total_expenses=d_str(total_expenses),
             operating_expenses=d_str(operating_expenses),
             non_operating_expenses=d_str(non_operating_expenses),
+            net_non_operating=d_str(net_non_operating),
             operating_profit=d_str(operating_profit),
             net_profit=d_str(net_profit),
+            total_adjustments=d_str(total_adjustments),
+            adjustments_count=adjustments_count,
             profit_margin_pct=profit_margin_pct,
             operating_margin_pct=operating_margin_pct,
             cash_balance=d_str(closing_cash_balance),
@@ -510,6 +544,46 @@ class FinancialAnalyticsService:
             last_sync_at=last_sync_at,
             kpi_definitions=KPI_DEFINITIONS,
         )
+
+    @staticmethod
+    def get_adjustment_breakdown(
+        db: Session,
+        company: Company,
+        start_date: date,
+        end_date: date,
+        currency: str | None = None,
+    ) -> tuple[Decimal, int, list[BreakdownItem]]:
+        """Return (total_adjustments, count, breakdown_by_category) for posted adjustments in period & currency."""
+        selected_currency = (currency or company.base_currency).upper()
+        txs = list(
+            db.scalars(
+                select(Transaction)
+                .where(
+                    and_(
+                        Transaction.company_id == company.id,
+                        Transaction.type == "adjustment",
+                        Transaction.status == "posted",
+                        Transaction.currency == selected_currency,
+                        Transaction.transaction_date >= start_date,
+                        Transaction.transaction_date <= end_date,
+                    )
+                )
+                .order_by(Transaction.transaction_date.desc())
+            ).all()
+        )
+        total = ZERO
+        by_category: dict[tuple[str | None, str, str | None], tuple[Decimal, int]] = {}
+        for tx in txs:
+            amt = d_quant(tx.amount)
+            total += amt
+            cls = _effective_classification(tx)
+            cat_name = resolve_transaction_category_name(tx) or "Uncategorized"
+            cat_key = (str(tx.category_id) if tx.category_id else None, cat_name, cls)
+            prev_amt, prev_cnt = by_category.get(cat_key, (ZERO, 0))
+            by_category[cat_key] = (d_quant(prev_amt + amt), prev_cnt + 1)
+
+        total = d_quant(total)
+        return total, len(txs), _build_breakdown(by_category, total)
 
     @staticmethod
     def get_revenue_analytics(
