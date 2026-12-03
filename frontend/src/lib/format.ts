@@ -9,6 +9,18 @@ export function formatCurrency(value: string | number | null | undefined, curren
   return `${currency.toUpperCase()} ${formatted}`;
 }
 
+export function formatSignedCurrency(value: string | number | null | undefined, currency = "EGP"): string {
+  if (value === null || value === undefined || value === "") return "—";
+  const num = typeof value === "number" ? value : Number(value);
+  if (Number.isNaN(num)) return "—";
+  const sign = num < 0 ? "-" : "+";
+  const formatted = new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Math.abs(num));
+  return `${sign}${currency.toUpperCase()} ${formatted}`;
+}
+
 export function formatCompactNumber(value: number): string {
   if (Math.abs(value) >= 1_000_000) {
     return `${(value / 1_000_000).toFixed(1)}M`;

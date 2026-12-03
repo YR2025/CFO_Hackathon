@@ -142,11 +142,15 @@ export interface OverviewResponse {
   has_data: boolean;
   total_revenue: string;
   operating_revenue: string;
+  non_operating_revenue: string;
   total_expenses: string;
   operating_expenses: string;
   non_operating_expenses: string;
+  net_non_operating: string;
   operating_profit: string;
   net_profit: string;
+  total_adjustments: string;
+  adjustments_count: number;
   profit_margin_pct: string | null;
   operating_margin_pct: string | null;
   cash_balance: string;

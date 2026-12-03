@@ -72,10 +72,12 @@ export const KpiCard: React.FC<KpiCardProps> = ({
         {value}
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-500">
-        <span className="truncate">{subtitle || periodLabel || ""}</span>
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-500">
+        <span className="min-w-0 flex-1 truncate" title={subtitle || periodLabel || ""}>
+          {subtitle || periodLabel || ""}
+        </span>
         {currency && (
-          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-slate-600">
+          <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-slate-600">
             {currency}
           </span>
         )}

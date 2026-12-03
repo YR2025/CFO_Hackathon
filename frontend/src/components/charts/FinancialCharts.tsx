@@ -167,11 +167,11 @@ export const DonutBreakdownChart: React.FC<{
   }
 
   return (
-    <div className="flex flex-col items-center gap-4 sm:flex-row">
-      <div className="h-52 w-52 shrink-0">
+    <div className="flex flex-col items-center gap-3">
+      <div className="h-40 w-40 shrink-0">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
-            <Pie data={top} dataKey="value" nameKey="name" innerRadius={52} outerRadius={80} paddingAngle={2}>
+            <Pie data={top} dataKey="value" nameKey="name" innerRadius={44} outerRadius={68} paddingAngle={2}>
               {top.map((entry, idx) => (
                 <Cell key={entry.name + idx} fill={entry.fill} />
               ))}
@@ -183,16 +183,18 @@ export const DonutBreakdownChart: React.FC<{
           </PieChart>
         </ResponsiveContainer>
       </div>
-      <div className="flex-1 space-y-2 w-full">
+      <div className="w-full space-y-2">
         {top.map((item) => (
-          <div key={item.name} className="flex items-center justify-between text-xs">
-            <div className="flex items-center gap-2 truncate pr-2">
+          <div key={item.name} className="flex items-center justify-between gap-2 text-xs">
+            <div className="flex min-w-0 items-center gap-2">
               <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.fill }} />
-              <span className="truncate font-medium text-slate-700">{item.name}</span>
+              <span className="truncate font-medium text-slate-700" title={item.name}>
+                {item.name}
+              </span>
             </div>
-            <div className="shrink-0 text-right tabular-nums text-slate-600">
+            <div className="shrink-0 whitespace-nowrap text-right tabular-nums text-slate-600">
               <span className="font-semibold text-slate-900">{formatCurrency(item.value, currency)}</span>
-              {item.share && <span className="ml-1.5 text-slate-400">({item.share}%)</span>}
+              {item.share && <span className="ml-1 text-slate-400">({item.share}%)</span>}
             </div>
           </div>
         ))}

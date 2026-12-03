@@ -8,7 +8,7 @@ import { KpiCard } from "../components/ui/KpiCard";
 import { EmptyState, ErrorState, LoadingSkeleton } from "../components/ui/States";
 import { useApp } from "../context/AppContext";
 import { api, ApiError } from "../lib/api";
-import { formatCurrency, formatDate, formatDateTime, formatPercent, toNumber } from "../lib/format";
+import { formatCurrency, formatDate, formatDateTime, formatPercent, formatSignedCurrency, toNumber } from "../lib/format";
 import type { OverviewResponse } from "../types/api";
 
 export const OverviewPage: React.FC = () => {
@@ -154,7 +154,7 @@ export const OverviewPage: React.FC = () => {
                 <KpiCard
                   title="Net Profit"
                   value={formatCurrency(data.net_profit, data.currency)}
-                  subtitle={`Non-Op Exp: ${formatCurrency(data.non_operating_expenses, data.currency)}`}
+                  subtitle={`Net Non-Op: ${formatSignedCurrency(data.net_non_operating, data.currency)}`}
                   currency={data.currency}
                   tone={toNumber(data.net_profit) >= 0 ? "positive" : "negative"}
                   formulaTooltip={defMap.get("net_profit")}
@@ -187,7 +187,7 @@ export const OverviewPage: React.FC = () => {
                 <KpiCard
                   title="Accounts Receivable"
                   value={formatCurrency(data.accounts_receivable, data.currency)}
-                  subtitle="Unpaid / partially paid revenue"
+                  subtitle={`Unpaid / partially paid revenue · As of ${data.end_date}`}
                   currency={data.currency}
                   formulaTooltip={defMap.get("accounts_receivable")}
                   onClick={() =>
@@ -197,7 +197,7 @@ export const OverviewPage: React.FC = () => {
                 <KpiCard
                   title="Accounts Payable"
                   value={formatCurrency(data.accounts_payable, data.currency)}
-                  subtitle="Unpaid / partially paid expenses"
+                  subtitle={`Unpaid / partially paid expenses · As of ${data.end_date}`}
                   currency={data.currency}
                   formulaTooltip={defMap.get("accounts_payable")}
                   onClick={() =>
@@ -421,7 +421,15 @@ export const OverviewPage: React.FC = () => {
                             </td>
                             <td className="py-2.5 text-slate-600">{tx.category_name || "—"}</td>
                             <td className="py-2.5">
-                              <Badge variant={tx.type === "revenue" ? "success" : "neutral"}>
+                              <Badge
+                                variant={
+                                  tx.type === "revenue"
+                                    ? "success"
+                                    : tx.type === "adjustment"
+                                      ? "warning"
+                                      : "neutral"
+                                }
+                              >
                                 {tx.type}
                               </Badge>
                             </td>

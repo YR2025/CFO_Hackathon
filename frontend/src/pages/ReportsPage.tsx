@@ -12,7 +12,7 @@ const REPORT_CATALOG: Array<{ type: ReportType; title: string; description: stri
   {
     type: "profit_and_loss",
     title: "Profit & Loss Summary",
-    description: "Operating vs non-operating revenue, expenses, operating profit, and net margin.",
+    description: "Operating vs non-operating income and expenses, operating profit, adjustments, and net margin.",
   },
   {
     type: "revenue",
