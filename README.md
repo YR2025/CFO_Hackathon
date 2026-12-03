@@ -1,3 +1,6 @@
+# CFO_Hackathon
+autonomous CFO project for hackathon competition
+
 # SmartLedger — Phase 1 Deterministic Financial Intelligence Platform
 
 SmartLedger is the deterministic financial data foundation of a future Autonomous CFO platform. **Phase 1 contains strictly zero AI, LLM, or autonomous agent features.** All ingestion, validation, storage, financial KPI computation, variance analysis, and reporting are 100% deterministic, auditable, and traceable to underlying source records.
