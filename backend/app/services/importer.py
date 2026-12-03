@@ -10,7 +10,7 @@ from typing import Any
 
 import openpyxl
 import pandas as pd
-from sqlalchemy import and_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -79,12 +79,12 @@ FIELD_SYNONYMS: dict[str, list[str]] = {
     "department": ["department", "dept", "department_name", "cost_center", "division"],
     "customer": ["customer", "customer_name", "client", "client_name"],
     "vendor": ["vendor", "vendor_name", "supplier", "supplier_name"],
-    "product_or_service": ["product_or_service", "product", "service", "item", "sku"],
+    "product_or_service": ["product_or_service", "product_service", "product", "service", "item", "sku"],
     "status": ["status", "posting_status", "tx_status"],
     "payment_status": ["payment_status", "paid_status", "settlement_status"],
     "outstanding_amount": ["outstanding_amount", "balance_due", "open_amount", "unpaid_amount"],
     "operating_classification": ["operating_classification", "classification", "op_class"],
-    "reference_number": ["reference_number", "reference", "ref", "invoice_number", "invoice_no", "doc_no"],
+    "reference_number": ["reference_number", "reference_invoice", "reference", "ref", "invoice_number", "invoice_no", "doc_no"],
     "source_row_id": ["source_row_id", "external_id", "id", "row_id", "record_id", "tx_id"],
     "payment_method": ["payment_method", "method", "channel", "bank_channel"],
     "account_code": ["account_code", "cash_account", "bank_account"],
@@ -613,6 +613,155 @@ def _get_or_create_vendor(db: Session, company_id: uuid.UUID, name: str | None, 
     return existing
 
 
+def _compute_transaction_paid_amount(tx: Transaction) -> Decimal:
+    """Return the paid cash portion (amount - outstanding_amount) for posted revenue/expense transactions."""
+    if tx.status != "posted" or tx.type not in ("revenue", "expense"):
+        return Decimal("0.00")
+    if tx.payment_status not in ("paid", "partially_paid"):
+        return Decimal("0.00")
+    amount = (tx.amount or Decimal("0.00")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    outstanding = (tx.outstanding_amount or Decimal("0.00")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    paid = (amount - outstanding).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return paid if paid > Decimal("0.00") else Decimal("0.00")
+
+
+def _transaction_cash_dedup_key(tx: Transaction) -> str:
+    if tx.deduplication_key:
+        return f"txcf|{tx.deduplication_key}"[:255]
+    return f"txcf|{tx.id}"[:255]
+
+
+def _get_cash_account_for_currency(
+    db: Session,
+    company_id: uuid.UUID,
+    currency: str,
+    cache: dict[tuple[uuid.UUID, str], Account | None],
+) -> Account | None:
+    key = (company_id, currency.upper())
+    if key in cache:
+        return cache[key]
+    acct = db.scalars(
+        select(Account).where(
+            and_(
+                Account.company_id == company_id,
+                Account.currency == currency.upper(),
+                Account.sub_type == "cash",
+                Account.is_active.is_(True),
+            )
+        )
+    ).first()
+    cache[key] = acct
+    return acct
+
+
+def _build_cash_entry_for_transaction(
+    tx: Transaction,
+    paid_amount: Decimal,
+    cash_account: Account | None,
+    cf_dedup_key: str,
+) -> CashFlowEntry:
+    direction = "inflow" if tx.type == "revenue" else "outflow"
+    cf_category = "operating" if (tx.operating_classification or "operating") == "operating" else "non_operating"
+    return CashFlowEntry(
+        company_id=tx.company_id,
+        entry_date=tx.transaction_date,
+        direction=direction,
+        amount=paid_amount,
+        currency=tx.currency,
+        category=cf_category,
+        description=tx.description,
+        payment_method="Ledger Settlement",
+        reference_number=tx.reference_number,
+        status="posted",
+        account_id=cash_account.id if cash_account else None,
+        related_transaction_id=tx.id,
+        customer_id=tx.customer_id,
+        vendor_id=tx.vendor_id,
+        source_id=tx.source_id,
+        import_job_id=tx.import_job_id,
+        source_row_id=tx.source_row_id,
+        deduplication_key=cf_dedup_key,
+        raw_metadata={"auto_generated_from_transaction": True, "payment_status": tx.payment_status},
+    )
+
+
+def backfill_cash_entries_for_transactions(
+    db: Session,
+    company_id: uuid.UUID | None = None,
+    commit: bool = True,
+) -> int:
+    """
+    Idempotently generate CashFlowEntry records for existing imported posted transactions
+    that have a positive paid portion (amount - outstanding_amount > 0) and no linked cash entry yet.
+    Excludes demo_seed jobs (which create their own separate bank feed cash entries).
+    """
+    tx_conditions = [
+        Transaction.status == "posted",
+        Transaction.type.in_(["revenue", "expense"]),
+        Transaction.payment_status.in_(["paid", "partially_paid"]),
+        Transaction.source_id.is_not(None),
+        or_(ImportJob.id.is_(None), ImportJob.job_type != "demo_seed"),
+    ]
+    if company_id is not None:
+        tx_conditions.append(Transaction.company_id == company_id)
+
+    txs = list(
+        db.scalars(
+            select(Transaction)
+            .outerjoin(ImportJob, Transaction.import_job_id == ImportJob.id)
+            .where(and_(*tx_conditions))
+        ).all()
+    )
+    if not txs:
+        return 0
+
+    cf_rel_stmt = select(CashFlowEntry.related_transaction_id).where(
+        CashFlowEntry.related_transaction_id.is_not(None)
+    )
+    cf_key_stmt = select(
+        CashFlowEntry.company_id,
+        CashFlowEntry.source_id,
+        CashFlowEntry.deduplication_key,
+    ).where(CashFlowEntry.deduplication_key.is_not(None))
+
+    if company_id is not None:
+        cf_rel_stmt = cf_rel_stmt.where(CashFlowEntry.company_id == company_id)
+        cf_key_stmt = cf_key_stmt.where(CashFlowEntry.company_id == company_id)
+
+    existing_related_tx_ids: set[uuid.UUID] = set(db.scalars(cf_rel_stmt).all())
+    existing_cf_keys: set[tuple[uuid.UUID, uuid.UUID | None, str | None]] = set(
+        db.execute(cf_key_stmt).all()
+    )
+
+    cash_acct_cache: dict[tuple[uuid.UUID, str], Account | None] = {}
+    created = 0
+
+    for tx in txs:
+        paid_amount = _compute_transaction_paid_amount(tx)
+        if paid_amount <= Decimal("0.00"):
+            continue
+        if tx.id in existing_related_tx_ids:
+            continue
+        cf_dedup_key = _transaction_cash_dedup_key(tx)
+        key_tuple = (tx.company_id, tx.source_id, cf_dedup_key)
+        if key_tuple in existing_cf_keys:
+            continue
+
+        cash_acct = _get_cash_account_for_currency(db, tx.company_id, tx.currency, cash_acct_cache)
+        db.add(_build_cash_entry_for_transaction(tx, paid_amount, cash_acct, cf_dedup_key))
+        existing_related_tx_ids.add(tx.id)
+        existing_cf_keys.add(key_tuple)
+        created += 1
+
+    if created > 0:
+        if commit:
+            db.commit()
+        else:
+            db.flush()
+
+    return created
+
+
 def execute_transactional_import(
     db: Session,
     company: Company,
@@ -653,9 +802,27 @@ def execute_transactional_import(
     cat_cache: dict[tuple[str, str], Category] = {}
     cust_cache: dict[str, Customer] = {}
     vend_cache: dict[str, Vendor] = {}
+    cash_acct_cache: dict[tuple[uuid.UUID, str], Account | None] = {}
+
+    existing_cf_keys: set[str] = set()
+    if target_entity == "transactions":
+        existing_cf_keys = set(
+            db.scalars(
+                select(CashFlowEntry.deduplication_key).where(
+                    and_(
+                        CashFlowEntry.company_id == company.id,
+                        CashFlowEntry.source_id == data_source.id,
+                        CashFlowEntry.deduplication_key.is_not(None),
+                    )
+                )
+            ).all()
+        )
+
+    cash_entries_generated = 0
 
     try:
         with db.begin_nested():
+            created_transactions: list[Transaction] = []
             for idx, rec in enumerate(valid_records):
                 if fail_on_db_hook is not None:
                     fail_on_db_hook(idx, rec)
@@ -731,7 +898,23 @@ def execute_transactional_import(
                         raw_metadata=rec.get("raw_row"),
                     )
                     db.add(tx)
+                    created_transactions.append(tx)
+
             db.flush()
+
+            if target_entity == "transactions" and created_transactions:
+                for tx in created_transactions:
+                    paid_amount = _compute_transaction_paid_amount(tx)
+                    if paid_amount <= Decimal("0.00"):
+                        continue
+                    cf_dedup_key = _transaction_cash_dedup_key(tx)
+                    if cf_dedup_key in existing_cf_keys:
+                        continue
+                    cash_acct = _get_cash_account_for_currency(db, company.id, tx.currency, cash_acct_cache)
+                    db.add(_build_cash_entry_for_transaction(tx, paid_amount, cash_acct, cf_dedup_key))
+                    existing_cf_keys.add(cf_dedup_key)
+                    cash_entries_generated += 1
+                db.flush()
 
         # Persist explicit import errors for traceability (outside nested insert block only after success)
         for err in errors:
@@ -761,6 +944,7 @@ def execute_transactional_import(
             "valid_rows": imported_count,
             "invalid_rows": invalid_count,
             "duplicate_rows": duplicate_count,
+            "cash_entries_generated": cash_entries_generated,
         }
 
         data_source.last_synced_at = import_job.completed_at

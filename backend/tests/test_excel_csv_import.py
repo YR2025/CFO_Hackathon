@@ -9,8 +9,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import DataSource, ImportErrorRecord, ImportJob, Transaction
-from app.services.importer import execute_transactional_import
+from datetime import date
+from decimal import Decimal
+
+from app.models import CashFlowEntry, DataSource, ImportErrorRecord, ImportJob, Transaction
+from app.services.analytics import FinancialAnalyticsService
+from app.services.importer import backfill_cash_entries_for_transactions, execute_transactional_import
 from tests.conftest import create_user_and_company
 
 
@@ -216,3 +220,161 @@ def test_transactional_import_rollback_leaves_zero_partial_rows(db_session: Sess
     errs = db_session.scalars(select(ImportErrorRecord).where(ImportErrorRecord.import_job_id == job.id)).all()
     assert len(errs) == 1
     assert errs[0].error_code == "TRANSACTION_ROLLBACK"
+
+
+def test_csv_import_generates_idempotent_cash_entries_and_cumulative_balance(
+    client: TestClient, db_session: Session
+):
+    _, company, headers = create_user_and_company(db_session, "cashimp@example.com", "CashImport Corp", "EGP")
+
+    csv_content = (
+        "external_id,transaction_date,type,description,amount,currency,category,department,status,payment_status,outstanding_amount,classification\n"
+        "EXT-01,2025-11-10,revenue,2025 Paid Sale,50000.00,EGP,Product Sales,Sales,posted,paid,0.00,operating\n"
+        "EXT-02,2025-12-05,expense,2025 Paid Rent,15000.00,EGP,Rent,Operations,posted,paid,0.00,operating\n"
+        "EXT-03,2026-02-10,revenue,2026 Paid Sale,20000.00,EGP,Product Sales,Sales,posted,paid,0.00,operating\n"
+        "EXT-04,2026-03-12,revenue,2026 Partial Sale,10000.00,EGP,Product Sales,Sales,posted,partially_paid,4000.00,operating\n"
+        "EXT-05,2026-04-01,revenue,2026 Unpaid Sale,8000.00,EGP,Product Sales,Sales,posted,unpaid,8000.00,operating\n"
+        "EXT-06,2026-05-05,expense,2026 Paid Expense,9000.00,EGP,COGS,Operations,posted,paid,0.00,operating\n"
+        "EXT-07,2026-06-15,expense,2026 Partial Expense,5000.00,EGP,COGS,Operations,posted,partially_paid,2000.00,operating\n"
+        "EXT-08,2026-06-20,revenue,2026 Draft Sale,99999.00,EGP,Product Sales,Sales,draft,paid,0.00,operating\n"
+        "EXT-09,2026-06-22,expense,2026 Void Expense,7777.00,EGP,COGS,Operations,void,paid,0.00,operating\n"
+        "EXT-10,2026-07-01,adjustment,2026 Posted Adjustment,2500.00,EGP,Sales Adjustments,Sales,posted,paid,0.00,operating\n"
+        "EXT-11,2026-07-10,revenue,2026 USD Paid Sale,4000.00,USD,Product Sales,Sales,posted,paid,0.00,operating\n"
+    ).encode("utf-8")
+
+    up = client.post(
+        "/api/v1/imports/upload",
+        headers=headers,
+        files={"file": ("cash_ledger.csv", csv_content, "text/csv")},
+        data={"source_name": "Ledger With Payments", "target_entity": "transactions"},
+    )
+    assert up.status_code == 201, up.text
+    job_id = up.json()["import_job_id"]
+    source_id = up.json()["data_source_id"]
+    mapping = up.json()["suggested_mapping"]
+
+    conf = client.post(
+        f"/api/v1/imports/{job_id}/confirm",
+        headers=headers,
+        json={"confirm": True, "target_entity": "transactions", "column_mapping": mapping},
+    )
+    assert conf.status_code == 200, conf.text
+    assert conf.json()["rows_imported"] == 11
+
+    # Exactly 7 posted revenue/expense rows with paid_amount > 0 (6 EGP + 1 USD)
+    cf_entries = db_session.scalars(select(CashFlowEntry).where(CashFlowEntry.company_id == company.id)).all()
+    assert len(cf_entries) == 7
+
+    # Overview EGP cumulative cash balance as of 2026-12-31 = (50k - 15k) + (20k + 6k) - (9k + 3k) = 49,000.00
+    ov_egp = FinancialAnalyticsService.get_overview(db_session, company, date(2026, 1, 1), date(2026, 12, 31), "EGP")
+    assert ov_egp.cash_balance == "49000.00"
+
+    # Cash Flow analytics verifies opening balance (2025) + 2026 net cash flow = closing balance
+    cf_egp = FinancialAnalyticsService.get_cash_flow_analytics(
+        db_session, company, date(2026, 1, 1), date(2026, 12, 31), "EGP"
+    )
+    assert cf_egp.opening_balance == "35000.00"
+    assert cf_egp.cash_inflows == "26000.00"
+    assert cf_egp.cash_outflows == "12000.00"
+    assert cf_egp.net_cash_flow == "14000.00"
+    assert cf_egp.closing_balance == "49000.00"
+
+    # Strict currency isolation: USD cash balance is strictly 4000.00
+    ov_usd = FinancialAnalyticsService.get_overview(db_session, company, date(2026, 1, 1), date(2026, 12, 31), "USD")
+    assert ov_usd.cash_balance == "4000.00"
+
+    # Re-importing the exact same CSV to the same data_source_id must remain 100% idempotent (0 new cash entries)
+    up2 = client.post(
+        "/api/v1/imports/upload",
+        headers=headers,
+        files={"file": ("cash_ledger_repeat.csv", csv_content, "text/csv")},
+        data={"data_source_id": source_id, "target_entity": "transactions"},
+    )
+    assert up2.status_code == 201
+    job2_id = up2.json()["import_job_id"]
+    conf2 = client.post(
+        f"/api/v1/imports/{job2_id}/confirm",
+        headers=headers,
+        json={"confirm": True, "target_entity": "transactions", "column_mapping": mapping},
+    )
+    assert conf2.status_code == 200
+    assert conf2.json()["rows_imported"] == 0
+    assert conf2.json()["duplicate_rows"] == 11
+
+    # Running backfill after import must also create 0 duplicates
+    assert backfill_cash_entries_for_transactions(db_session, company_id=company.id) == 0
+    cf_entries_after = db_session.scalars(select(CashFlowEntry).where(CashFlowEntry.company_id == company.id)).all()
+    assert len(cf_entries_after) == 7
+
+
+def test_backfill_cash_entries_for_existing_imported_transactions(client: TestClient, db_session: Session):
+    _, company, headers = create_user_and_company(db_session, "bf@example.com", "Backfill Corp", "EGP")
+    ds = DataSource(company_id=company.id, name="Legacy CSV", source_type="csv", status="active")
+    db_session.add(ds)
+    db_session.flush()
+
+    db_session.add_all(
+        [
+            Transaction(
+                company_id=company.id,
+                transaction_date=date(2025, 10, 1),
+                type="revenue",
+                description="Prior year paid revenue",
+                amount=Decimal("10000.00"),
+                outstanding_amount=Decimal("0.00"),
+                currency="EGP",
+                source_id=ds.id,
+                source_row_id="LEG-1",
+                deduplication_key="leg-key-1",
+                status="posted",
+                payment_status="paid",
+            ),
+            Transaction(
+                company_id=company.id,
+                transaction_date=date(2026, 2, 1),
+                type="expense",
+                description="2026 partially paid expense",
+                amount=Decimal("4000.00"),
+                outstanding_amount=Decimal("1500.00"),
+                currency="EGP",
+                source_id=ds.id,
+                source_row_id="LEG-2",
+                deduplication_key="leg-key-2",
+                status="posted",
+                payment_status="partially_paid",
+            ),
+            Transaction(
+                company_id=company.id,
+                transaction_date=date(2026, 3, 1),
+                type="revenue",
+                description="2026 unpaid revenue",
+                amount=Decimal("7000.00"),
+                outstanding_amount=Decimal("7000.00"),
+                currency="EGP",
+                source_id=ds.id,
+                source_row_id="LEG-3",
+                deduplication_key="leg-key-3",
+                status="posted",
+                payment_status="unpaid",
+            ),
+        ]
+    )
+    db_session.commit()
+
+    # Before backfill, cash balance is 0.00
+    ov_before = FinancialAnalyticsService.get_overview(db_session, company, date(2026, 1, 1), date(2026, 12, 31), "EGP")
+    assert ov_before.cash_balance == "0.00"
+
+    # Trigger backfill endpoint
+    res = client.post("/api/v1/data-sources/backfill-cash-entries", headers=headers)
+    assert res.status_code == 200
+    assert res.json()["cash_entries_created"] == 2
+
+    # Second call is idempotent
+    res2 = client.post("/api/v1/data-sources/backfill-cash-entries", headers=headers)
+    assert res2.status_code == 200
+    assert res2.json()["cash_entries_created"] == 0
+
+    # Cumulative cash balance = 10,000.00 - 2,500.00 = 7,500.00
+    ov_after = FinancialAnalyticsService.get_overview(db_session, company, date(2026, 1, 1), date(2026, 12, 31), "EGP")
+    assert ov_after.cash_balance == "7500.00"

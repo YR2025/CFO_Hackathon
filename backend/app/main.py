@@ -11,6 +11,7 @@ from app.core.database import SessionLocal, engine
 from app.core.logging import configure_logging
 from app.models import Base
 from app.services.demo_seed import seed_demo_environment
+from app.services.importer import backfill_cash_entries_for_transactions
 
 settings = get_settings()
 configure_logging(settings.log_level)
@@ -20,9 +21,10 @@ configure_logging(settings.log_level)
 async def lifespan(_app: FastAPI):
     # Ensure schema exists for local quick-start; production deployments should run `alembic upgrade head`.
     Base.metadata.create_all(bind=engine)
-    if settings.auto_seed_demo:
-        with SessionLocal() as db:
+    with SessionLocal() as db:
+        if settings.auto_seed_demo:
             seed_demo_environment(db)
+        backfill_cash_entries_for_transactions(db)
     yield
 
 

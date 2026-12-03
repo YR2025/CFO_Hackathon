@@ -30,6 +30,7 @@ from app.schemas.ingestion import (
     SqlTestResponse,
 )
 from app.services.importer import (
+    backfill_cash_entries_for_transactions,
     execute_transactional_import,
     get_target_fields,
     inspect_uploaded_file,
@@ -107,6 +108,18 @@ def list_data_sources(
         .order_by(DataSource.created_at.desc())
     ).all()
     return [_serialize_data_source(ds) for ds in items]
+
+
+@router.post("/data-sources/backfill-cash-entries")
+def backfill_company_cash_entries(
+    ctx: TenantContext = Depends(require_write_role),
+    db: Session = Depends(get_db),
+):
+    created = backfill_cash_entries_for_transactions(db, company_id=ctx.company.id)
+    return {
+        "company_id": str(ctx.company.id),
+        "cash_entries_created": created,
+    }
 
 
 @router.delete("/data-sources/{source_id}", status_code=status.HTTP_204_NO_CONTENT)

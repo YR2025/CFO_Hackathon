@@ -535,29 +535,29 @@ def _populate_demo_company(db: Session, company: Company, user: User) -> None:
         start=1,
     ):
         tx_count += 1
-        db.add(
-            Transaction(
-                company_id=company.id,
-                transaction_date=date(2026, m, 15),
-                type="revenue",
-                description=desc,
-                amount=amt,
-                outstanding_amount=Decimal("0.00"),
-                currency="USD",
-                category_id=cats["REV-SUB"].id,
-                department_id=depts["SLS"].id,
-                customer_id=customers["C-006"].id,
-                source_id=src_erp.id,
-                import_job_id=job_erp.id,
-                source_row_id=f"USD-REV-2026-{idx:02d}",
-                status="posted",
-                payment_status="paid",
-                operating_classification="operating",
-                product_or_service="SmartERP Global License",
-                reference_number=f"INV-USD-2026-0{idx}",
-                deduplication_key=f"demo-usd-rev-2026-{idx:02d}",
-            )
+        usd_tx = Transaction(
+            company_id=company.id,
+            transaction_date=date(2026, m, 15),
+            type="revenue",
+            description=desc,
+            amount=amt,
+            outstanding_amount=Decimal("0.00"),
+            currency="USD",
+            category_id=cats["REV-SUB"].id,
+            department_id=depts["SLS"].id,
+            customer_id=customers["C-006"].id,
+            source_id=src_erp.id,
+            import_job_id=job_erp.id,
+            source_row_id=f"USD-REV-2026-{idx:02d}",
+            status="posted",
+            payment_status="paid",
+            operating_classification="operating",
+            product_or_service="SmartERP Global License",
+            reference_number=f"INV-USD-2026-0{idx}",
+            deduplication_key=f"demo-usd-rev-2026-{idx:02d}",
         )
+        db.add(usd_tx)
+        db.flush()
         cf_count += 1
         db.add(
             CashFlowEntry(
@@ -572,6 +572,7 @@ def _populate_demo_company(db: Session, company: Company, user: User) -> None:
                 reference_number=f"SWIFT-USD-0{idx}",
                 status="posted",
                 account_id=cash_usd.id,
+                related_transaction_id=usd_tx.id,
                 customer_id=customers["C-006"].id,
                 source_id=src_bank.id,
                 import_job_id=job_bank.id,
