@@ -1,51 +1,140 @@
+# SmartLedger Local-First Development Docker Compose
+# Optimized for resource-constrained hardware (8 GB RAM / AMD Ryzen 7 / CPU-only AI).
+# Preserves existing ports: PostgreSQL 5433, Backend 8001, Frontend 5173 (Port 8000 untouched).
+#
+# Standard lean startup (no AI container, minimal RAM):
+#   docker compose up -d
+#
+# Optional Local AI startup (adds Ollama container on localhost:11434 only):
+#   docker compose --profile ai up -d
+
 services:
   postgres:
     image: postgres:16-alpine
     container_name: smartledger-postgres
+    restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - effective_cache_size=384MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - max_connections=40
+      - -c
+      - wal_buffers=4MB
     environment:
-      POSTGRES_USER: smartledger
-      POSTGRES_PASSWORD: smartledger_dev_password
-      POSTGRES_DB: smartledger
+      POSTGRES_USER: ${POSTGRES_USER:-smartledger}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-smartledger_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-smartledger}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - smartledger_pgdata:/var/lib/postgresql/data
+    mem_limit: 512m
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U smartledger -d smartledger"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-smartledger} -d ${POSTGRES_DB:-smartledger}"]
       interval: 5s
       timeout: 5s
       retries: 10
+    networks:
+      - smartledger_local
 
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     container_name: smartledger-backend
+    restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql+psycopg://smartledger:smartledger_dev_password@postgres:5432/smartledger
-      JWT_SECRET_KEY: dev-only-change-in-production-secret-key-please
+      SMARTLEDGER_DEPLOYMENT_MODE: ${SMARTLEDGER_DEPLOYMENT_MODE:-local}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-smartledger}:${POSTGRES_PASSWORD:-smartledger_dev_password}@postgres:5432/${POSTGRES_DB:-smartledger}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-change-in-production-secret-key-please}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
-      CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000
-      AUTO_SEED_DEMO: "true"
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000}
+      AUTO_SEED_DEMO: ${AUTO_SEED_DEMO:-true}
+      UPLOAD_DIR: /app/storage/uploads
+      BACKUP_DIR: /app/storage/backups
+      # Local AI defaults: optional & conservative for 8 GB RAM dev
+      LOCAL_AI_ENABLED: ${LOCAL_AI_ENABLED:-false}
+      LOCAL_AI_REQUIRED_ON_STARTUP: ${LOCAL_AI_REQUIRED_ON_STARTUP:-false}
+      LOCAL_AI_PROVIDER: ${LOCAL_AI_PROVIDER:-ollama}
+      LOCAL_AI_BASE_URL: ${LOCAL_AI_BASE_URL:-http://ollama:11434}
+      LOCAL_AI_MODEL: ${LOCAL_AI_MODEL:-qwen2.5:1.5b}
+      LOCAL_AI_TIMEOUT_SECONDS: ${LOCAL_AI_TIMEOUT_SECONDS:-45}
+      LOCAL_AI_MAX_CONCURRENCY: ${LOCAL_AI_MAX_CONCURRENCY:-1}
+      LOCAL_AI_NUM_CTX: ${LOCAL_AI_NUM_CTX:-2048}
+      LOCAL_AI_NUM_PREDICT: ${LOCAL_AI_NUM_PREDICT:-512}
+      LOCAL_AI_KEEP_ALIVE: ${LOCAL_AI_KEEP_ALIVE:-2m}
+      LOCAL_AI_MAX_SAMPLE_ROWS: ${LOCAL_AI_MAX_SAMPLE_ROWS:-5}
+      LOCAL_AI_ALLOW_PRIVATE_LAN: ${LOCAL_AI_ALLOW_PRIVATE_LAN:-true}
     ports:
-      - "8001:8000"
+      - "127.0.0.1:8001:8000"
     volumes:
       - ./backend/storage:/app/storage
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks:
+      - smartledger_local
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: smartledger-frontend
+    restart: unless-stopped
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     environment:
-      VITE_API_BASE_URL: http://localhost:8001/api/v1
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8001/api/v1}
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
+    mem_limit: 384m
+    networks:
+      - smartledger_local
+
+  # Optional Local AI runtime (never started unless --profile ai is passed)
+  ollama:
+    image: ollama/ollama:latest
+    container_name: smartledger-ollama
+    profiles: ["ai"]
+    restart: unless-stopped
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_NUM_PARALLEL: 1
+      OLLAMA_MAX_LOADED_MODELS: 1
+      OLLAMA_KEEP_ALIVE: ${LOCAL_AI_KEEP_ALIVE:-2m}
+      OLLAMA_FLASH_ATTENTION: 1
+    # Bound strictly to localhost - NEVER exposed on 0.0.0.0
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - smartledger_ollama_models:/root/.ollama
+    mem_limit: 2560m
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+    networks:
+      - smartledger_local
 
 volumes:
   smartledger_pgdata:
+  smartledger_ollama_models:
+
+networks:
+  smartledger_local:
+    driver: bridge

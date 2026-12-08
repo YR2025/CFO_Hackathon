@@ -1,0 +1,143 @@
+# SmartLedger On-Premise Production Docker Compose (Fully Local / Offline-Capable)
+# Designed for a dedicated company server (16-32 GB RAM, CPU or 6-16+ GB GPU).
+#
+# Strict Local-First Guarantees:
+#   - SMARTLEDGER_DEPLOYMENT_MODE=local (zero cloud APIs, zero external fallback)
+#   - Ollama is kept on the private internal Docker network ONLY (NOT exposed on host ports)
+#   - PostgreSQL is NOT exposed publicly; bind to internal network only
+#   - Supports 100% air-gapped startup once images & Ollama model volume are provisioned
+#
+# Usage:
+#   1. Copy .env.example -> .env and set strong POSTGRES_PASSWORD, JWT_SECRET_KEY, ENCRYPTION_KEY.
+#   2. Provision model into smartledger_ollama_models volume (see docs/local-offline-installation.md).
+#   3. Start: docker compose -f docker-compose.prod.yml up -d
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: smartledger-prod-postgres
+    restart: always
+    command:
+      - postgres
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=1536MB
+      - -c
+      - work_mem=16MB
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - max_connections=100
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-smartledger}
+    volumes:
+      - smartledger_prod_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB:-smartledger}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - smartledger_internal
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: smartledger-prod-ollama
+    restart: always
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_NUM_PARALLEL: ${LOCAL_AI_MAX_CONCURRENCY:-1}
+      OLLAMA_MAX_LOADED_MODELS: 1
+      OLLAMA_KEEP_ALIVE: ${LOCAL_AI_KEEP_ALIVE:-5m}
+    volumes:
+      - smartledger_prod_ollama_models:/root/.ollama
+    # Optional GPU reservation for on-premise Linux server with NVIDIA Container Toolkit:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 6
+    networks:
+      - smartledger_internal
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: smartledger-prod-backend
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      SMARTLEDGER_DEPLOYMENT_MODE: local
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-smartledger}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set strong JWT_SECRET_KEY in .env}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set Fernet ENCRYPTION_KEY in .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      AUTO_SEED_DEMO: ${AUTO_SEED_DEMO:-false}
+      UPLOAD_DIR: /app/storage/uploads
+      BACKUP_DIR: /app/storage/backups
+      LOCAL_AI_ENABLED: ${LOCAL_AI_ENABLED:-true}
+      LOCAL_AI_REQUIRED_ON_STARTUP: ${LOCAL_AI_REQUIRED_ON_STARTUP:-true}
+      LOCAL_AI_PROVIDER: ollama
+      LOCAL_AI_BASE_URL: ${LOCAL_AI_BASE_URL:-http://ollama:11434}
+      LOCAL_AI_MODEL: ${LOCAL_AI_MODEL:-qwen2.5:3b}
+      LOCAL_AI_TIMEOUT_SECONDS: ${LOCAL_AI_TIMEOUT_SECONDS:-60}
+      LOCAL_AI_MAX_CONCURRENCY: ${LOCAL_AI_MAX_CONCURRENCY:-1}
+      LOCAL_AI_NUM_CTX: ${LOCAL_AI_NUM_CTX:-4096}
+      LOCAL_AI_NUM_PREDICT: ${LOCAL_AI_NUM_PREDICT:-768}
+      LOCAL_AI_KEEP_ALIVE: ${LOCAL_AI_KEEP_ALIVE:-5m}
+      LOCAL_AI_MAX_SAMPLE_ROWS: ${LOCAL_AI_MAX_SAMPLE_ROWS:-5}
+      LOCAL_AI_ALLOW_PRIVATE_LAN: "true"
+    ports:
+      - "${SMARTLEDGER_BIND_HOST:-127.0.0.1}:8001:8000"
+    volumes:
+      - smartledger_prod_uploads:/app/storage/uploads
+      - smartledger_prod_backups:/app/storage/backups
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smartledger_internal
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: smartledger-prod-frontend
+    restart: always
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8001/api/v1}
+    ports:
+      - "${SMARTLEDGER_BIND_HOST:-127.0.0.1}:5173:5173"
+    networks:
+      - smartledger_internal
+
+volumes:
+  smartledger_prod_pgdata:
+  smartledger_prod_uploads:
+  smartledger_prod_backups:
+  smartledger_prod_ollama_models:
+
+networks:
+  smartledger_internal:
+    driver: bridge
