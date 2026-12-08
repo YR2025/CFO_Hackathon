@@ -1,0 +1,4 @@
+external_id,value_date,description,debit,credit,currency,category,payment_method,reference_number,account_code,status
+STMT-2026-001,2026-01-16,Customer Wire Receipt INV-2026-001,,45000.00,EGP,operating,Bank Wire,WR-88412,1010,posted
+STMT-2026-002,2026-01-22,Vendor Payment CloudScale MEA,8000.00,,EGP,operating,ACH Transfer,ACH-44219,1010,posted
+STMT-2026-003,2026-01-25,Server Hardware CapEx,15000.00,,EGP,investing,Corporate Wire,CAP-102,1010,posted

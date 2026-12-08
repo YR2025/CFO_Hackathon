@@ -1,0 +1,8 @@
+code,name,account_type,sub_type,currency,opening_balance,is_active
+1010,Primary Operating Bank (EGP),asset,cash,EGP,250000.00,true
+1020,USD Treasury Account,asset,cash,USD,25000.00,true
+1200,Accounts Receivable,asset,ar,EGP,0.00,true
+2010,Accounts Payable,liability,ap,EGP,0.00,true
+3000,Paid-In Capital,equity,capital,EGP,250000.00,true
+4000,Subscription Revenue,revenue,operating_revenue,EGP,0.00,true
+5100,Cloud Hosting Expense,expense,operating_expense,EGP,0.00,true

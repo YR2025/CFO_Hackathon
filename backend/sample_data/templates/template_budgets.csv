@@ -1,0 +1,5 @@
+external_id,budget_name,fiscal_year,period_start,period_end,line_type,department,category,planned_amount,currency,notes
+BGT-2026-01-REV,FY 2026 Operating Plan,2026,2026-01-01,2026-01-31,revenue,Sales,Subscriptions,150000.00,EGP,January subscription target
+BGT-2026-01-EXP,FY 2026 Operating Plan,2026,2026-01-01,2026-01-31,expense,Engineering,Cloud & IT,35000.00,EGP,Production cluster budget
+BGT-2026-02-REV,FY 2026 Operating Plan,2026,2026-02-01,2026-02-28,revenue,Sales,Subscriptions,160000.00,EGP,February growth target
+BGT-2026-02-EXP,FY 2026 Operating Plan,2026,2026-02-01,2026-02-28,expense,Engineering,Cloud & IT,36000.00,EGP,Planned scale-up

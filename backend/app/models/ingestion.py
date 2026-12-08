@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, JSON, String, Text, Uuid
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -71,11 +71,16 @@ class ImportJob(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     job_type: Mapped[str] = mapped_column(String(24), nullable=False)
     target_entity: Mapped[str] = mapped_column(String(32), nullable=False, default="transactions")
+    dataset_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="uploaded")
     original_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
     stored_file_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
     sheet_name: Mapped[str | None] = mapped_column(String(180), nullable=True)
     column_mapping: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    ai_suggested_mapping: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    ai_assistance_metadata: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    transform_options: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    reconciliation_summary: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     total_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     rows_imported: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     rows_rejected: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -116,8 +121,33 @@ class ImportErrorRecord(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     row_number: Mapped[int] = mapped_column(Integer, nullable=False)
     source_row_id: Mapped[str | None] = mapped_column(String(160), nullable=True)
     field_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    severity: Mapped[str] = mapped_column(String(16), nullable=False, default="error")
     error_code: Mapped[str] = mapped_column(String(64), nullable=False)
     error_message: Mapped[str] = mapped_column(Text, nullable=False)
+    suggested_correction: Mapped[str | None] = mapped_column(Text, nullable=True)
     raw_row_data: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
     import_job: Mapped["ImportJob"] = relationship(back_populates="errors")
+
+
+class ImportMappingProfile(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "import_mapping_profiles"
+    __table_args__ = (
+        UniqueConstraint("company_id", "name", name="uq_import_mapping_profiles_company_name"),
+        Index("ix_import_mapping_profiles_company_type", "company_id", "dataset_type"),
+    )
+
+    company_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("companies.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    name: Mapped[str] = mapped_column(String(180), nullable=False)
+    dataset_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    column_mapping: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False)
+    transform_options: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )

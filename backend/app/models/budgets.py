@@ -3,8 +3,9 @@ from __future__ import annotations
 import uuid
 from datetime import date
 from decimal import Decimal
+from typing import Any
 
-from sqlalchemy import CheckConstraint, Date, ForeignKey, Index, Integer, Numeric, String, Text, Uuid
+from sqlalchemy import CheckConstraint, Date, ForeignKey, Index, Integer, JSON, Numeric, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -28,6 +29,16 @@ class Budget(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     period_type: Mapped[str] = mapped_column(String(20), nullable=False, default="monthly")
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="EGP")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    source_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("data_sources.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    import_job_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("import_jobs.id", ondelete="SET NULL"),
+        nullable=True,
+    )
 
     lines: Mapped[list["BudgetLine"]] = relationship(
         back_populates="budget",
@@ -70,6 +81,19 @@ class BudgetLine(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     period_end: Mapped[date] = mapped_column(Date, nullable=False)
     planned_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("data_sources.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    import_job_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("import_jobs.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    source_row_id: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    deduplication_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    raw_metadata: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
     budget: Mapped["Budget"] = relationship(back_populates="lines")
     department = relationship("Department", lazy="joined")

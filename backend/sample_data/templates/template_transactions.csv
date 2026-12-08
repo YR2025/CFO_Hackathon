@@ -1,0 +1,4 @@
+external_id,transaction_date,type,description,amount,currency,category,department,customer,vendor,status,payment_status,outstanding_amount,classification,reference_number
+TX-2026-001,2026-01-15,revenue,Enterprise Annual Subscription,45000.00,EGP,Subscriptions,Sales,Cairo Holdings,,posted,paid,0.00,operating,INV-2026-001
+TX-2026-002,2026-01-20,expense,Cloud Infrastructure Hosting,12500.00,EGP,Cloud & IT,Engineering,,CloudScale MEA,posted,partially_paid,4500.00,operating,BILL-2026-001
+TX-2026-003,2026-01-28,revenue,Short-Term Treasury Interest,3200.00,EGP,Other Income,Finance,CIB Treasury,,posted,paid,0.00,non_operating,INT-2026-001
