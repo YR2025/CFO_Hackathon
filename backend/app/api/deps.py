@@ -111,3 +111,12 @@ def require_write_role(ctx: TenantContext = Depends(get_tenant_context)) -> Tena
             detail="Insufficient permissions for write operations.",
         )
     return ctx
+
+
+def require_admin_role(ctx: TenantContext = Depends(get_tenant_context)) -> TenantContext:
+    if ctx.membership.role not in ("owner", "admin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Owner or admin permissions are required for destructive data management or AI configuration.",
+        )
+    return ctx

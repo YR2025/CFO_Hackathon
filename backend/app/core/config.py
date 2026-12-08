@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     log_level: str = Field(default="INFO")
     cors_origins: str = Field(default="http://localhost:5173,http://127.0.0.1:5173")
 
+    # Local-First Architecture Mode (default: strictly local, never cloud fallback)
+    smartledger_deployment_mode: str = Field(default="local")
+
     database_url: str = Field(
         default="sqlite:///./storage/smartledger_dev.db",
         description="PostgreSQL URL for production (postgresql+psycopg://...) or SQLite for local quick-start",
@@ -35,8 +38,23 @@ class Settings(BaseSettings):
     encryption_key: str = Field(default="")
 
     upload_dir: str = Field(default="./storage/uploads")
+    backup_dir: str = Field(default="./storage/backups")
     max_upload_size_mb: int = Field(default=25)
     auto_seed_demo: bool = Field(default=True)
+
+    # Local AI (Ollama) Configuration - Resource-Efficient Defaults for 8GB RAM CPU Dev
+    local_ai_enabled: bool = Field(default=False)
+    local_ai_required_on_startup: bool = Field(default=False)
+    local_ai_provider: str = Field(default="ollama")
+    local_ai_base_url: str = Field(default="http://127.0.0.1:11434")
+    local_ai_model: str = Field(default="qwen2.5:1.5b")
+    local_ai_timeout_seconds: int = Field(default=45)
+    local_ai_max_concurrency: int = Field(default=1)
+    local_ai_num_ctx: int = Field(default=2048)
+    local_ai_num_predict: int = Field(default=512)
+    local_ai_keep_alive: str = Field(default="2m")
+    local_ai_max_sample_rows: int = Field(default=5)
+    local_ai_allow_private_lan: bool = Field(default=True)
 
     @property
     def cors_origin_list(self) -> List[str]:
@@ -45,6 +63,12 @@ class Settings(BaseSettings):
     @property
     def upload_path(self) -> Path:
         path = Path(self.upload_dir)
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    @property
+    def backup_path(self) -> Path:
+        path = Path(self.backup_dir)
         path.mkdir(parents=True, exist_ok=True)
         return path
 
