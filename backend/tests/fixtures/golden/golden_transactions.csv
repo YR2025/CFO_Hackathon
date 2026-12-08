@@ -1,0 +1,33 @@
+external_id,transaction_date,type,description,amount,currency,category,department,customer,vendor,product_service,status,payment_status,outstanding_amount,classification,reference_invoice
+GLD-2025-001,2025-11-15,revenue,Prior Year Paid Enterprise License,50000.00,EGP,Enterprise Subscriptions,Sales,Cairo Holdings,,Core Suite,posted,paid,0.00,operating,INV-2025-001
+GLD-2025-002,2025-12-31,revenue,Year-End Boundary Unpaid Invoice,12000.00,EGP,Product Sales,Sales,Delta Retail,,Hardware Kit,posted,unpaid,12000.00,operating,INV-2025-002
+GLD-2025-003,2025-12-20,expense,Prior Year Paid Rent,18000.00,EGP,Rent & Utilities,Operations,,SmartVillage Props,HQ Lease,posted,paid,0.00,operating,BILL-2025-001
+GLD-2025-004,2025-12-31,expense,Year-End Boundary Unpaid Vendor Bill,4500.00,EGP,Cloud Hosting,Engineering,,CloudScale MEA,Cloud Cluster,posted,unpaid,4500.00,operating,BILL-2025-002
+GLD-2026-001,2026-01-01,revenue,New Year Boundary Subscription,10000.10,EGP,Enterprise Subscriptions,Sales,Cairo Holdings,,Core Suite,posted,paid,0.00,operating,INV-2026-001
+GLD-2026-002,2026-02-10,revenue,Partial Paid Product Batch,20000.20,EGP,Product Sales,Sales,Delta Retail,,Retail Pack,posted,partially_paid,5000.20,operating,INV-2026-002
+GLD-2026-003,2026-03-15,revenue,Treasury Deposit Interest Q1,2500.00,EGP,Other Income,Finance,CIB Treasury,,Interest,posted,paid,0.00,non_operating,INV-2026-003
+GLD-2026-004,2026-01-20,expense,Q1 Inventory Restock,9000.30,EGP,COGS / Inventory,Operations,,Nile Supply,Inventory,posted,paid,0.00,operating,BILL-2026-001
+GLD-2026-005,2026-02-25,expense,Engineering Cloud Infrastructure,6000.00,EGP,Cloud Hosting,Engineering,,CloudScale MEA,Cloud Cluster,posted,partially_paid,2000.00,operating,BILL-2026-002
+GLD-2026-006,2026-03-31,expense,Quarter-End Bank Loan Interest,1500.00,EGP,Debt Interest,Finance,,CIB Bank,Loan Interest,posted,paid,0.00,non_operating,BILL-2026-003
+GLD-2026-007,2026-03-20,adjustment,Q1 Sales Return Refund Adjustment,1200.50,EGP,Sales Adjustments,Sales,Delta Retail,,Return Credit,posted,paid,0.00,operating,ADJ-2026-001
+GLD-2026-008,2026-04-01,revenue,Q2 Start Consulting Advisory,25000.00,EGP,Consulting Fees,Operations,Alexandria Pharma,,ERP Advisory,posted,paid,0.00,operating,INV-2026-004
+GLD-2026-009,2026-05-15,revenue,Unpaid Enterprise Expansion,14000.00,EGP,Enterprise Subscriptions,Sales,Cairo Holdings,,Core Suite,posted,unpaid,,operating,INV-2026-005
+GLD-2026-010,2026-06-20,revenue,Half-Cent Rounding Precision Sale,100.005,EGP,Product Sales,Sales,Delta Retail,,Accessories,posted,paid,0.00,operating,INV-2026-006
+GLD-2026-011,2026-04-18,expense,Digital Marketing Campaign Q2,11000.00,EGP,Marketing & Ads,Marketing,,Crescent Media,Ad Spend,posted,paid,0.00,operating,BILL-2026-004
+GLD-2026-012,2026-05-28,expense,Unpaid Payroll Outsourcing,8500.00,EGP,Payroll & HR,Operations,,Nile Payroll,Payroll,posted,unpaid,8500.00,operating,BILL-2026-005
+GLD-2026-013,2026-06-30,expense,Mid-Year Corporate Tax Provision,3200.00,EGP,Tax Provision,Finance,,Egyptian Tax Auth,Tax,posted,paid,0.00,non_operating,BILL-2026-006
+GLD-2026-014,2026-06-25,adjustment,Q2 Accounting Reconciliation,800.25,EGP,Accounting Adjustments,Finance,,,,posted,paid,0.00,non_operating,ADJ-2026-002
+GLD-2026-DRF,2026-02-15,revenue,Draft Enterprise Quote,99000.00,EGP,Enterprise Subscriptions,Sales,Cairo Holdings,,Core Suite,draft,unpaid,99000.00,operating,DRF-2026-001
+GLD-2026-PND,2026-03-10,expense,Pending Equipment Purchase,25000.00,EGP,COGS / Inventory,Operations,,Nile Supply,Equipment,pending,unpaid,25000.00,operating,PND-2026-001
+GLD-2026-VOD,2026-05-01,revenue,Voided Invoice,15000.00,EGP,Product Sales,Sales,Delta Retail,,Hardware Kit,void,paid,0.00,operating,VOD-2026-001
+GLD-2027-001,2027-01-05,revenue,FY2027 Renewal Invoice,40000.00,EGP,Enterprise Subscriptions,Sales,Cairo Holdings,,Core Suite,posted,unpaid,40000.00,operating,INV-2027-001
+GLD-USD-001,2026-02-14,revenue,Export SaaS USD Contract,5000.00,USD,Enterprise Subscriptions,Sales,Global Tech Inc,,Global SaaS,posted,paid,0.00,operating,INV-USD-001
+GLD-USD-002,2026-04-10,expense,USD Cloud Hosting Bill,1200.50,USD,Cloud Hosting,Engineering,,AWS US,Cloud,posted,partially_paid,400.50,operating,BILL-USD-001
+GLD-EUR-001,2026-05-05,revenue,EU Advisory Retainer,3000.00,EUR,Consulting Fees,Operations,EuroCorp GmbH,,Advisory,posted,unpaid,3000.00,operating,INV-EUR-001
+GLD-2026-001,2026-01-01,revenue,Duplicate New Year Subscription,10000.10,EGP,Enterprise Subscriptions,Sales,Cairo Holdings,,Core Suite,posted,paid,0.00,operating,INV-2026-001
+GLD-INV-REF,2026-03-18,revenue,Customer Refund Negative Amount,-750.00,EGP,Product Sales,Sales,Delta Retail,,Refund,posted,paid,0.00,operating,CRN-2026-001
+GLD-INV-DATE,not-a-valid-date,revenue,Corrupt Date Row,1500.00,EGP,Product Sales,Sales,Delta Retail,,Item,posted,paid,0.00,operating,ERR-001
+GLD-INV-DESC,2026-04-05,expense,,900.00,EGP,Rent & Utilities,Operations,,Vendor X,Lease,posted,paid,0.00,operating,ERR-002
+GLD-INV-CCY,2026-04-08,revenue,Invalid Two-Letter Currency,1100.00,EG,Product Sales,Sales,Delta Retail,,Item,posted,paid,0.00,operating,ERR-003
+GLD-INV-TYPE,2026-04-12,transfer,Unsupported Transfer Type,2200.00,EGP,Other,Finance,,,,posted,paid,0.00,operating,ERR-004
+GLD-INV-OUT,2026-04-15,revenue,Negative Outstanding Amount,1000.00,EGP,Product Sales,Sales,Delta Retail,,Item,posted,partially_paid,-50.00,operating,ERR-005

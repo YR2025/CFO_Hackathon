@@ -1,0 +1,9 @@
+external_id,entry_date,direction,amount,currency,category,description,payment_method,reference_number,status
+GLD-CF-001,2025-12-01,inflow,100000.00,EGP,financing,Seed Equity Capital Injection,Bank Wire,EQ-2025-01,posted
+GLD-CF-002,2026-01-15,outflow,15000.00,EGP,investing,Office Server Hardware Purchase,Bank Wire,CAPEX-2026-01,posted
+GLD-CF-003,2026-04-20,inflow,5000.00,EGP,financing,Working Capital Credit Line Draw,Bank Wire,FIN-2026-01,posted
+GLD-CF-004,2026-05-10,outflow,2500.00,EGP,operating,Pending Wire Transfer,Bank Wire,PND-CF-01,pending
+GLD-CF-005,2026-06-01,inflow,8000.00,EGP,operating,Voided Deposit,Bank Wire,VOD-CF-01,void
+GLD-CF-006,2026-03-10,inflow,1000.00,USD,financing,USD Treasury Injection,SWIFT,USD-CF-01,posted
+GLD-CF-001,2025-12-01,inflow,100000.00,EGP,financing,Duplicate Equity Injection,Bank Wire,EQ-2025-01,posted
+GLD-CF-ERR,2026-04-01,inflow,-300.00,EGP,operating,Negative Cash Movement,Cash,ERR-CF-01,posted

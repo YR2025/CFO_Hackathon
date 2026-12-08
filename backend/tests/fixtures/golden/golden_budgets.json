@@ -1,0 +1,20 @@
+{
+  "budget_name": "FY 2026 Golden Audit Plan (EGP)",
+  "fiscal_year": 2026,
+  "period_type": "monthly",
+  "currency": "EGP",
+  "status": "active",
+  "cash_account_opening_egp": "10000.00",
+  "lines": [
+    {"period_start": "2026-01-01", "period_end": "2026-01-31", "line_type": "revenue", "department": "Sales", "category": "Enterprise Subscriptions", "planned_amount": "12000.00"},
+    {"period_start": "2026-01-01", "period_end": "2026-01-31", "line_type": "expense", "department": "Operations", "category": "COGS / Inventory", "planned_amount": "8000.00"},
+    {"period_start": "2026-02-01", "period_end": "2026-02-28", "line_type": "revenue", "department": "Sales", "category": "Product Sales", "planned_amount": "18000.00"},
+    {"period_start": "2026-02-01", "period_end": "2026-02-28", "line_type": "expense", "department": "Engineering", "category": "Cloud Hosting", "planned_amount": "7000.00"},
+    {"period_start": "2026-03-01", "period_end": "2026-03-31", "line_type": "revenue", "department": "Finance", "category": "Other Income", "planned_amount": "2000.00"},
+    {"period_start": "2026-03-01", "period_end": "2026-03-31", "line_type": "expense", "department": "Finance", "category": "Debt Interest", "planned_amount": "1500.00"},
+    {"period_start": "2026-04-01", "period_end": "2026-04-30", "line_type": "revenue", "department": "Operations", "category": "Consulting Fees", "planned_amount": "20000.00"},
+    {"period_start": "2026-04-01", "period_end": "2026-04-30", "line_type": "expense", "department": "Marketing", "category": "Marketing & Ads", "planned_amount": "10000.00"},
+    {"period_start": "2026-05-01", "period_end": "2026-05-31", "line_type": "revenue", "department": "Sales", "category": "Enterprise Subscriptions", "planned_amount": "15000.00"},
+    {"period_start": "2026-05-01", "period_end": "2026-05-31", "line_type": "expense", "department": "Operations", "category": "Payroll & HR", "planned_amount": "9000.00"}
+  ]
+}
