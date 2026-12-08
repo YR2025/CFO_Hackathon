@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Building2, Plus, Trash2 } from "lucide-react";
 import { PageHeader } from "../components/layout/PageHeader";
+import { DataManagementPanel } from "../components/settings/DataManagementPanel";
+import { LocalAIManagementPanel } from "../components/settings/LocalAIManagementPanel";
 import { Badge } from "../components/ui/Badge";
 import { ErrorState, LoadingSkeleton } from "../components/ui/States";
 import { useApp } from "../context/AppContext";
@@ -9,7 +11,7 @@ import { api, ApiError } from "../lib/api";
 import { formatCurrency } from "../lib/format";
 import type { BudgetSummaryRecord, Category, Department } from "../types/api";
 
-type SettingsTab = "company" | "departments" | "categories" | "budgets" | "user";
+type SettingsTab = "company" | "departments" | "categories" | "budgets" | "data_management" | "local_ai" | "user";
 
 export const SettingsPage: React.FC = () => {
   const { activeCompany, refreshCompanies, selectCompany, bumpDataVersion, dataVersion } = useApp();
@@ -250,6 +252,8 @@ export const SettingsPage: React.FC = () => {
             ["departments", "Departments"],
             ["categories", "Revenue & Expense Categories"],
             ["budgets", "Budgets"],
+            ["data_management", "Data Management"],
+            ["local_ai", "Local AI & Models"],
             ["user", "User Settings"],
           ] as Array<[SettingsTab, string]>
         ).map(([id, label]) => (
@@ -613,6 +617,24 @@ export const SettingsPage: React.FC = () => {
                 )}
               </div>
             </div>
+          )}
+
+          {tab === "data_management" && (
+            <DataManagementPanel
+              onDataMutated={async (msg) => {
+                await refreshCompanies();
+                bumpDataVersion();
+                showToast(msg);
+              }}
+            />
+          )}
+
+          {tab === "local_ai" && (
+            <LocalAIManagementPanel
+              onConfigSaved={(msg) => {
+                showToast(msg);
+              }}
+            />
           )}
 
           {tab === "user" && (
