@@ -390,6 +390,7 @@ export interface ImportJob {
   data_source_name: string | null;
   job_type: string;
   target_entity: string;
+  dataset_type?: string | null;
   status: string;
   original_filename: string | null;
   sheet_name: string | null;
@@ -401,6 +402,7 @@ export interface ImportJob {
   started_at: string | null;
   completed_at: string | null;
   summary_metadata: Record<string, unknown> | null;
+  reconciliation_summary?: ImportReconciliationSummary | null;
   created_at: string;
 }
 
@@ -409,8 +411,10 @@ export interface ImportErrorItem {
   row_number: number;
   source_row_id: string | null;
   field_name: string | null;
+  severity?: "warning" | "error";
   error_code: string;
   error_message: string;
+  suggested_correction?: string | null;
   raw_row_data: Record<string, unknown> | null;
 }
 
@@ -419,6 +423,140 @@ export interface TargetFieldMeta {
   label: string;
   required: boolean;
   type: string;
+}
+
+export interface DatasetFieldSchema {
+  key: string;
+  label: string;
+  required: boolean;
+  type: string;
+  description: string;
+  enum_values: string[];
+}
+
+export interface DatasetTypeInfo {
+  key: string;
+  label: string;
+  description: string;
+  destination_entity: string;
+  implemented: boolean;
+  supports_debit_credit: boolean;
+  supports_reconciliation: boolean;
+  fields: DatasetFieldSchema[];
+}
+
+export interface ColumnProfile {
+  name: string;
+  inferred_type: string;
+  non_null_count: number;
+  null_count: number;
+  sample_values: unknown[];
+}
+
+export interface DatasetClassificationSuggestion {
+  dataset_type: string;
+  label: string;
+  confidence: number;
+  supported: boolean;
+  reasons: string[];
+}
+
+export interface FileInspectionReport {
+  file_type: "excel" | "csv";
+  sheets: string[];
+  selected_sheet: string | null;
+  total_rows_detected: number;
+  empty_rows_detected: number;
+  duplicate_headers: string[];
+  column_profiles: ColumnProfile[];
+  detected_date_formats: string[];
+  recommended_date_format: string | null;
+  date_format_ambiguous: boolean;
+  detected_decimal_separator: string | null;
+  detected_thousand_separator: string | null;
+  number_format_ambiguous: boolean;
+  detected_currencies: string[];
+  requires_explicit_currency: boolean;
+  dataset_suggestions: DatasetClassificationSuggestion[];
+}
+
+export interface MappingCandidate {
+  source_column: string;
+  confidence: number;
+  reason: string;
+}
+
+export interface FieldMappingConfidence {
+  target_field: string;
+  label: string;
+  required: boolean;
+  source_column: string | null;
+  confidence: number;
+  confidence_level: "high" | "medium" | "low" | "unmapped";
+  needs_confirmation: boolean;
+  reason: string;
+  candidates: MappingCandidate[];
+}
+
+export interface TransformOptions {
+  date_format:
+    | "auto"
+    | "YYYY-MM-DD"
+    | "DD/MM/YYYY"
+    | "MM/DD/YYYY"
+    | "DD-MM-YYYY"
+    | "MM-DD-YYYY"
+    | "YYYY/MM/DD";
+  decimal_separator: "auto" | "." | ",";
+  thousand_separator: "auto" | "," | "." | " " | "";
+  default_currency: string | null;
+  negative_handling: "reject" | "convert_type" | "allow_signed";
+  duplicate_policy: "skip" | "flag_warning" | "error";
+  budget_name: string | null;
+  fiscal_year: number | null;
+  budget_period_type: "monthly" | "quarterly" | "annual";
+}
+
+export interface ImportReconciliationSummary {
+  total_source_rows: number;
+  valid_rows: number;
+  warning_rows: number;
+  error_rows: number;
+  duplicate_rows: number;
+  importable_rows: number;
+  currencies: string[];
+  source_total_by_currency: Record<string, string>;
+  accepted_total_by_currency: Record<string, string>;
+  rejected_invalid_by_currency: Record<string, string>;
+  rejected_duplicate_by_currency: Record<string, string>;
+  rounding_delta_by_currency: Record<string, string>;
+  unexplained_difference_by_currency: Record<string, string>;
+  source_total_amount: string | null;
+  accepted_total_amount: string | null;
+  unexplained_difference: string | null;
+  requires_explicit_acknowledgment: boolean;
+  acknowledgment_reasons: string[];
+}
+
+export interface MappingProfile {
+  id: string;
+  company_id: string;
+  name: string;
+  dataset_type: string;
+  column_mapping: Record<string, string>;
+  transform_options: Partial<TransformOptions> | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ImportRollbackResponse {
+  import_job_id: string;
+  dataset_type: string;
+  status: string;
+  deleted_records: number;
+  deleted_related_cash_entries: number;
+  skipped_protected_records: number;
+  protected_reasons: string[];
 }
 
 export interface FileUploadResponse {
@@ -433,12 +571,20 @@ export interface FileUploadResponse {
   total_rows_detected: number;
   suggested_mapping: Record<string, string>;
   target_fields: TargetFieldMeta[];
+  dataset_type: string;
+  inspection?: FileInspectionReport | null;
+  mapping_suggestions?: FieldMappingConfidence[];
+  requires_mapping_confirmation?: boolean;
 }
 
 export interface PreviewRowResult {
   row_number: number;
-  status: "valid" | "invalid" | "duplicate";
+  status: "valid" | "warning" | "invalid" | "duplicate";
+  severity?: "valid" | "warning" | "error";
+  can_import?: boolean;
+  is_duplicate?: boolean;
   source_row_id: string | null;
+  original_row?: Record<string, unknown> | null;
   normalized: Record<string, unknown> | null;
   errors: ImportErrorItem[];
 }
@@ -446,25 +592,32 @@ export interface PreviewRowResult {
 export interface FilePreviewResponse {
   import_job_id: string;
   target_entity: string;
+  dataset_type: string;
   total_rows: number;
   valid_rows: number;
+  warning_rows: number;
   invalid_rows: number;
   duplicate_rows: number;
   preview_rows: PreviewRowResult[];
   errors: ImportErrorItem[];
   can_confirm: boolean;
+  reconciliation?: ImportReconciliationSummary | null;
+  requires_acknowledgment?: boolean;
 }
 
 export interface ImportConfirmResponse {
   import_job_id: string;
   data_source_id: string;
+  dataset_type?: string;
   status: string;
   total_rows: number;
   rows_imported: number;
+  warning_rows?: number;
   rows_rejected: number;
   duplicate_rows: number;
   error_count: number;
   errors: ImportErrorItem[];
+  reconciliation?: ImportReconciliationSummary | null;
   completed_at: string | null;
 }
 
@@ -526,4 +679,196 @@ export interface ReportResponse {
   summary: Record<string, unknown>;
   lines: ReportLine[];
   methodology_notes: string[];
+}
+
+// --- Part 1: Data Management & Dashboard Clearing ---
+
+export interface BackupSummaryItem {
+  filename: string;
+  path: string;
+  size_bytes: number;
+  created_at: string;
+  operation: string | null;
+}
+
+export interface DataManagementAuditItem {
+  id: string;
+  company_id: string | null;
+  company_name_snapshot: string;
+  user_email_snapshot: string;
+  operation: string;
+  status: string;
+  backup_path: string | null;
+  deleted_counts: Record<string, number> | null;
+  preserved_counts: Record<string, number> | null;
+  details: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface DataManagementSummary {
+  company_id: string;
+  company_name: string;
+  is_demo: boolean;
+  active_jobs_running: number;
+  active_job_reasons: string[];
+  financial_counts: Record<string, number>;
+  configuration_counts: Record<string, number>;
+  clear_financial_confirmation_phrase: string;
+  reset_demo_confirmation_phrase: string;
+  full_reset_confirmation_phrase: string;
+  recent_backups: BackupSummaryItem[];
+  audit_logs: DataManagementAuditItem[];
+}
+
+export interface DataManagementOperationResponse {
+  operation: string;
+  status: string;
+  company_id: string;
+  company_name: string;
+  backup_filename: string | null;
+  backup_path: string | null;
+  backup_size_bytes: number;
+  deleted_counts: Record<string, number>;
+  preserved_counts: Record<string, number>;
+  restored_counts: Record<string, number>;
+  audit_log_id: string;
+  message: string;
+}
+
+// --- Parts 2 & 4: Local AI Data Preparation & Model Management ---
+
+export interface LocalAIHardwareProfile {
+  name: string;
+  target_hardware: string;
+  recommended_model: string;
+  estimated_ram_gb: string;
+  num_ctx: number;
+  num_predict: number;
+  max_concurrency: number;
+  notes: string;
+}
+
+export interface LocalAIConfigResponse {
+  deployment_mode: string;
+  enabled: boolean;
+  required_on_startup: boolean;
+  provider: string;
+  base_url: string;
+  model_name: string;
+  timeout_seconds: number;
+  max_concurrency: number;
+  num_ctx: number;
+  num_predict: number;
+  keep_alive: string;
+  max_sample_rows: number;
+  allow_private_lan: boolean;
+  notes: string | null;
+  recommended_profiles: LocalAIHardwareProfile[];
+  provisioning_instructions: string[];
+  offline_import_instructions: string[];
+}
+
+export interface LocalAIModelInfo {
+  name: string;
+  size_bytes: number | null;
+  modified_at: string | null;
+  parameter_size: string | null;
+  quantization_level: string | null;
+}
+
+export interface LocalAIHealthResponse {
+  deployment_mode: string;
+  enabled: boolean;
+  provider: string;
+  base_url: string;
+  configured_model: string;
+  reachable: boolean;
+  model_available: boolean;
+  status: "ready" | "disabled" | "unreachable" | "model_missing" | "privacy_blocked";
+  latency_ms: number | null;
+  installed_models: LocalAIModelInfo[];
+  message: string;
+}
+
+export interface AIColumnSuggestion {
+  target_field: string;
+  source_column: string | null;
+  confidence: number;
+  explanation: string;
+  is_ambiguous: boolean;
+}
+
+export interface AIFormatHint {
+  likely_date_format: string | null;
+  date_is_ambiguous: boolean;
+  likely_decimal_separator: string | null;
+  likely_thousand_separator: string | null;
+  likely_currency: string | null;
+  currency_is_ambiguous: boolean;
+  explanation: string;
+}
+
+export interface AICategorySuggestion {
+  raw_value: string;
+  suggested_category: string;
+  suggested_classification: "operating" | "non_operating";
+  confidence: number;
+  explanation: string;
+}
+
+export interface AICleaningRecommendation {
+  field_name: string;
+  recommendation: string;
+  safe_deterministic_rule: string;
+  requires_user_confirmation: boolean;
+}
+
+export interface AIDataPrepResponse {
+  import_job_id: string;
+  dataset_type: string;
+  ai_used: boolean;
+  fallback_to_rules_used: boolean;
+  provider: string;
+  model_name: string;
+  elapsed_ms: number;
+  sample_rows_sent: number;
+  warning_message: string | null;
+  suggested_dataset_type: string | null;
+  dataset_confidence: number | null;
+  dataset_explanation: string | null;
+  ai_suggested_mapping: Record<string, string>;
+  column_suggestions: AIColumnSuggestion[];
+  format_hint: AIFormatHint | null;
+  category_suggestions: AICategorySuggestion[];
+  cleaning_recommendations: AICleaningRecommendation[];
+  safety_guarantees: string[];
+}
+
+export interface AIErrorExplanationItem {
+  error_code: string;
+  field_name: string | null;
+  plain_english_explanation: string;
+  recommended_fix: string;
+}
+
+export interface AIErrorExplainResponse {
+  import_job_id: string;
+  ai_used: boolean;
+  provider: string;
+  model_name: string;
+  elapsed_ms: number;
+  warning_message: string | null;
+  explanations: AIErrorExplanationItem[];
+}
+
+export interface AIImportSummaryResponse {
+  import_job_id: string;
+  ai_used: boolean;
+  provider: string;
+  model_name: string;
+  elapsed_ms: number;
+  warning_message: string | null;
+  headline: string;
+  bullets: string[];
+  cautions: string[];
 }

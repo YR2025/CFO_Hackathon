@@ -1,10 +1,17 @@
 import type {
+  AIDataPrepResponse,
+  AIErrorExplainResponse,
+  AIImportSummaryResponse,
+  BackupSummaryItem,
   BudgetSummaryRecord,
   BudgetVsActualResponse,
   CashFlowAnalyticsResponse,
   Category,
   Company,
+  DataManagementOperationResponse,
+  DataManagementSummary,
   DataSource,
+  DatasetTypeInfo,
   Department,
   ExpenseAnalyticsResponse,
   FilePreviewResponse,
@@ -12,7 +19,11 @@ import type {
   ImportConfirmResponse,
   ImportErrorItem,
   ImportJob,
+  ImportRollbackResponse,
+  LocalAIConfigResponse,
+  LocalAIHealthResponse,
   LookupEntity,
+  MappingProfile,
   OverviewResponse,
   ReportResponse,
   ReportType,
@@ -23,6 +34,7 @@ import type {
   TokenResponse,
   TransactionDetailResponse,
   TransactionListResponse,
+  TransformOptions,
   UserProfile,
 } from "../types/api";
 
@@ -273,17 +285,122 @@ export const api = {
   listImportJobErrors: (jobId: string) =>
     request<ImportErrorItem[]>(`/imports/jobs/${jobId}/errors`),
 
-  uploadImportFile: (file: File, sourceName: string, targetEntity: "transactions" | "cash_flow_entries") => {
+  listDatasetTypes: () => request<DatasetTypeInfo[]>("/imports/dataset-types"),
+
+  listMappingProfiles: (datasetType?: string) =>
+    request<MappingProfile[]>(`/imports/mapping-profiles${buildQuery({ dataset_type: datasetType })}`),
+
+  createMappingProfile: (payload: {
+    name: string;
+    dataset_type: string;
+    column_mapping: Record<string, string>;
+    transform_options?: TransformOptions | null;
+  }) => request<MappingProfile>("/imports/mapping-profiles", { method: "POST", body: JSON.stringify(payload) }),
+
+  updateMappingProfile: (
+    profileId: string,
+    payload: {
+      name?: string;
+      dataset_type?: string;
+      column_mapping?: Record<string, string>;
+      transform_options?: TransformOptions | null;
+    }
+  ) =>
+    request<MappingProfile>(`/imports/mapping-profiles/${profileId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
+  deleteMappingProfile: (profileId: string) =>
+    request<void>(`/imports/mapping-profiles/${profileId}`, { method: "DELETE" }),
+
+  rollbackImportJob: (jobId: string, forceSkipModified = false) =>
+    request<ImportRollbackResponse>(`/imports/jobs/${jobId}/rollback`, {
+      method: "POST",
+      body: JSON.stringify({ force_skip_modified: forceSkipModified }),
+    }),
+
+  downloadTemplate: async (datasetType: string) => {
+    const headers: Record<string, string> = {};
+    if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+    if (activeCompanyId) headers["X-Company-Id"] = activeCompanyId;
+    const res = await fetch(`${API_BASE}/imports/templates/${datasetType}`, { headers });
+    if (!res.ok) throw new ApiError(res.status, `Template download failed (${res.status})`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `smartledger_template_${datasetType}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  downloadJobErrorsCsv: async (jobId: string) => {
+    const headers: Record<string, string> = {};
+    if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+    if (activeCompanyId) headers["X-Company-Id"] = activeCompanyId;
+    const res = await fetch(`${API_BASE}/imports/jobs/${jobId}/errors/export`, { headers });
+    if (!res.ok) throw new ApiError(res.status, `Rejected rows export failed (${res.status})`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `rejected_rows_${jobId}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  downloadPreviewRejectedCsv: async (
+    jobId: string,
+    payload: {
+      sheet_name?: string | null;
+      dataset_type: string;
+      column_mapping: Record<string, string>;
+      default_currency?: string;
+      transform_options?: TransformOptions | null;
+    }
+  ) => {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+    if (activeCompanyId) headers["X-Company-Id"] = activeCompanyId;
+    const res = await fetch(`${API_BASE}/imports/${jobId}/preview/rejected-export`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new ApiError(res.status, `Rejected rows export failed (${res.status})`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `preview_issues_${jobId}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  uploadImportFile: (
+    file: File,
+    sourceName: string,
+    datasetType = "auto",
+    dataSourceId?: string
+  ) => {
     const fd = new FormData();
     fd.append("file", file);
     if (sourceName.trim()) fd.append("source_name", sourceName.trim());
-    fd.append("target_entity", targetEntity);
+    if (dataSourceId) fd.append("data_source_id", dataSourceId);
+    fd.append("dataset_type", datasetType);
     return request<FileUploadResponse>("/imports/upload", { method: "POST", body: fd });
   },
 
   inspectImportSheet: (
     jobId: string,
-    payload: { sheet_name?: string | null; target_entity: "transactions" | "cash_flow_entries" }
+    payload: { sheet_name?: string | null; target_entity?: string; dataset_type?: string }
   ) =>
     request<FileUploadResponse>(`/imports/${jobId}/inspect`, {
       method: "POST",
@@ -294,9 +411,11 @@ export const api = {
     jobId: string,
     payload: {
       sheet_name?: string | null;
-      target_entity: "transactions" | "cash_flow_entries";
+      target_entity?: string;
+      dataset_type?: string;
       column_mapping: Record<string, string>;
       default_currency?: string;
+      transform_options?: TransformOptions | null;
     }
   ) =>
     request<FilePreviewResponse>(`/imports/${jobId}/preview`, {
@@ -308,10 +427,13 @@ export const api = {
     jobId: string,
     payload: {
       confirm: boolean;
+      acknowledge_warnings?: boolean;
       sheet_name?: string | null;
-      target_entity: "transactions" | "cash_flow_entries";
+      target_entity?: string;
+      dataset_type?: string;
       column_mapping: Record<string, string>;
       default_currency?: string;
+      transform_options?: TransformOptions | null;
     }
   ) =>
     request<ImportConfirmResponse>(`/imports/${jobId}/confirm`, {
@@ -408,4 +530,81 @@ export const api = {
     a.remove();
     URL.revokeObjectURL(objectUrl);
   },
+
+  // Data Management & Safe Workspace Clearing
+  getDataManagementSummary: () => request<DataManagementSummary>("/data-management/summary"),
+
+  createManualBackup: () =>
+    request<BackupSummaryItem>("/data-management/backup", { method: "POST" }),
+
+  clearFinancialData: (payload: { confirm: boolean; confirmation_text: string }) =>
+    request<DataManagementOperationResponse>("/data-management/clear-financial-data", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  resetDemoData: (payload: { confirm: boolean; confirmation_text: string }) =>
+    request<DataManagementOperationResponse>("/data-management/reset-demo-data", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  fullWorkspaceReset: (payload: {
+    confirm: boolean;
+    confirmation_text: string;
+    password: string;
+  }) =>
+    request<DataManagementOperationResponse>("/data-management/full-workspace-reset", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  // Local AI & Model Management (Ollama - Strictly Local)
+  getLocalAIConfig: () => request<LocalAIConfigResponse>("/local-ai/config"),
+
+  updateLocalAIConfig: (payload: {
+    enabled?: boolean;
+    provider?: "ollama";
+    base_url?: string;
+    model_name?: string;
+    timeout_seconds?: number;
+    num_ctx?: number;
+    num_predict?: number;
+    keep_alive?: string;
+    max_sample_rows?: number;
+    notes?: string;
+  }) =>
+    request<LocalAIConfigResponse>("/local-ai/config", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
+  getLocalAIHealth: () => request<LocalAIHealthResponse>("/local-ai/health"),
+
+  testLocalAIConnection: () =>
+    request<LocalAIHealthResponse>("/local-ai/test-connection", { method: "POST" }),
+
+  assistImportWithLocalAI: (jobId: string, params?: { dataset_type?: string; sheet_name?: string | null }) =>
+    request<AIDataPrepResponse>(
+      `/local-ai/imports/${jobId}/assist${buildQuery({
+        dataset_type: params?.dataset_type,
+        sheet_name: params?.sheet_name || undefined,
+      })}`,
+      { method: "POST" }
+    ),
+
+  rejectAISuggestions: (jobId: string) =>
+    request<{ import_job_id: string; user_status: string; confirmed_column_mapping_preserved: boolean }>(
+      `/local-ai/imports/${jobId}/reject-suggestions`,
+      { method: "POST" }
+    ),
+
+  explainImportErrors: (jobId: string, errors: ImportErrorItem[]) =>
+    request<AIErrorExplainResponse>(`/local-ai/imports/${jobId}/explain-errors`, {
+      method: "POST",
+      body: JSON.stringify({ errors }),
+    }),
+
+  generateImportSummary: (jobId: string) =>
+    request<AIImportSummaryResponse>(`/local-ai/imports/${jobId}/summary`, { method: "POST" }),
 };
