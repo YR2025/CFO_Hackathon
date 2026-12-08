@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Database, FileSpreadsheet, Play, RefreshCw, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, Database, Download, FileSpreadsheet, Play, RefreshCw, RotateCcw, Trash2, Upload } from "lucide-react";
 import { FileImportWizard } from "../components/imports/FileImportWizard";
 import { SqlConnectorWizard } from "../components/imports/SqlConnectorWizard";
 import { PageHeader } from "../components/layout/PageHeader";
@@ -27,6 +27,7 @@ export const DataSourcesPage: React.FC = () => {
   const [jobErrorsLoading, setJobErrorsLoading] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<DataSource | null>(null);
+  const [rollbackTarget, setRollbackTarget] = useState<ImportJob | null>(null);
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -88,6 +89,26 @@ export const DataSourcesPage: React.FC = () => {
       bumpDataVersion();
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : "Failed to delete data source.");
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const handleRollbackJob = async () => {
+    if (!rollbackTarget) return;
+    setActionBusyId(rollbackTarget.id);
+    setFeedback(null);
+    setError(null);
+    try {
+      const res = await api.rollbackImportJob(rollbackTarget.id, false);
+      setRollbackTarget(null);
+      setFeedback(
+        `Rolled back batch (${res.dataset_type}): ${res.deleted_records} record(s) removed safely.`
+      );
+      bumpDataVersion();
+    } catch (err) {
+      setRollbackTarget(null);
+      setError(err instanceof ApiError ? err.detail : "Safe rollback blocked or failed.");
     } finally {
       setActionBusyId(null);
     }
@@ -304,7 +325,10 @@ export const DataSourcesPage: React.FC = () => {
                             {job.original_filename || job.sheet_name || job.job_type}
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-slate-600">{job.target_entity}</td>
+                        <td className="px-4 py-3 text-slate-600">
+                          <div>{job.dataset_type || job.target_entity}</div>
+                          <div className="font-mono text-[10px] text-slate-400">{job.target_entity}</div>
+                        </td>
                         <td className="px-4 py-3">
                           <Badge
                             variant={
@@ -325,13 +349,26 @@ export const DataSourcesPage: React.FC = () => {
                         <td className="px-4 py-3 text-right text-amber-700">{job.duplicate_rows}</td>
                         <td className="px-4 py-3 text-right font-semibold text-rose-600">{job.error_count}</td>
                         <td className="px-5 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => inspectErrors(job)}
-                            className="text-xs font-semibold text-blue-600 hover:underline"
-                          >
-                            Inspect
-                          </button>
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => inspectErrors(job)}
+                              className="text-xs font-semibold text-blue-600 hover:underline"
+                            >
+                              Inspect
+                            </button>
+                            {(job.status === "completed" || job.status === "completed_with_errors") &&
+                              job.job_type !== "demo_seed" && (
+                                <button
+                                  type="button"
+                                  onClick={() => setRollbackTarget(job)}
+                                  className="inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                                >
+                                  <RotateCcw className="h-3 w-3" />
+                                  Rollback
+                                </button>
+                              )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -347,12 +384,13 @@ export const DataSourcesPage: React.FC = () => {
       <Drawer
         open={showFileWizard}
         onClose={() => setShowFileWizard(false)}
-        title="Excel / CSV Import Wizard"
-        subtitle="Upload, inspect sheet headers, map columns, validate rows, and confirm import."
-        widthClass="max-w-3xl"
+        title="Flexible Financial Data Import Wizard"
+        subtitle="Upload, classify dataset, inspect sheet, map with confidence, transform, validate, reconcile, and import."
+        widthClass="max-w-4xl"
       >
         <FileImportWizard
           defaultCurrency={currency}
+          existingSources={sources}
           onComplete={bumpDataVersion}
           onCancel={() => setShowFileWizard(false)}
         />
@@ -386,9 +424,21 @@ export const DataSourcesPage: React.FC = () => {
           </div>
         ) : (
           <div className="space-y-3 text-xs">
-            <div className="flex items-center gap-2 font-semibold text-rose-800">
-              <AlertTriangle className="h-4 w-4" />
-              {jobErrors.length} Rejected / Flagged Row Records
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-semibold text-rose-800">
+                <AlertTriangle className="h-4 w-4" />
+                {jobErrors.length} Rejected / Flagged Row Records
+              </div>
+              {selectedJob && (
+                <button
+                  type="button"
+                  onClick={() => api.downloadJobErrorsCsv(selectedJob.id)}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download CSV
+                </button>
+              )}
             </div>
             {jobErrors.map((err, idx) => (
               <div key={err.id || idx} className="rounded-lg border border-rose-200 bg-rose-50/50 p-3">
@@ -396,12 +446,15 @@ export const DataSourcesPage: React.FC = () => {
                   <span className="font-semibold text-rose-900">
                     Row #{err.row_number} {err.source_row_id ? `(${err.source_row_id})` : ""}
                   </span>
-                  <Badge variant="danger">{err.error_code}</Badge>
+                  <Badge variant={err.severity === "warning" ? "warning" : "danger"}>{err.error_code}</Badge>
                 </div>
                 <p className="mt-1 text-rose-800">
                   {err.field_name ? <strong>{err.field_name}: </strong> : null}
                   {err.error_message}
                 </p>
+                {err.suggested_correction && (
+                  <p className="mt-0.5 text-[11px] text-slate-600">Suggested: {err.suggested_correction}</p>
+                )}
               </div>
             ))}
           </div>
@@ -417,6 +470,17 @@ export const DataSourcesPage: React.FC = () => {
         loading={actionBusyId === deleteTarget?.id}
         onConfirm={handleDeleteSource}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(rollbackTarget)}
+        title="Safe Import Batch Rollback"
+        message={`Roll back import batch '${rollbackTarget?.original_filename || rollbackTarget?.id}' (${rollbackTarget?.rows_imported || 0} rows)? Any records modified after import or referenced by external entries will be protected automatically.`}
+        confirmLabel="Rollback Batch"
+        danger
+        loading={actionBusyId === rollbackTarget?.id}
+        onConfirm={handleRollbackJob}
+        onCancel={() => setRollbackTarget(null)}
       />
     </div>
   );
