@@ -77,8 +77,11 @@ def db_session(tmp_path: Path) -> Generator[Session, None, None]:
 def client(db_session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[InProcessTestClient, None, None]:
     upload_dir = tmp_path / "uploads"
     upload_dir.mkdir(parents=True, exist_ok=True)
+    backup_dir = tmp_path / "backups"
+    backup_dir.mkdir(parents=True, exist_ok=True)
     settings = get_settings()
     monkeypatch.setattr(settings, "upload_dir", str(upload_dir))
+    monkeypatch.setattr(settings, "backup_dir", str(backup_dir))
     monkeypatch.setattr(settings, "auto_seed_demo", False)
 
     def _override_get_db():
