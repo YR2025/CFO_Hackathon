@@ -1,0 +1,25 @@
+"""
+SmartLedger CFO Agent — Financial & Operations-Research Tool Registration Package.
+
+Registers all implemented P2 read-only tools into a `ToolRegistry`.
+"""
+from __future__ import annotations
+
+from app.services.cfo_agent.tool_registry import ToolRegistry
+from app.services.cfo_agent.tools.cashflow_budget_tools import register_cashflow_budget_tools
+from app.services.cfo_agent.tools.overview_tools import register_overview_tools
+from app.services.cfo_agent.tools.pnl_and_comparison_tools import register_pnl_and_comparison_tools
+from app.services.cfo_agent.tools.revenue_expense_tools import register_revenue_expense_tools
+from app.services.cfo_agent.tools.waterfall_tools import register_waterfall_tools
+
+
+def register_all_tools(registry: ToolRegistry) -> None:
+    """Register all implemented financial and analytical tools on `registry`."""
+    register_overview_tools(registry)
+    register_revenue_expense_tools(registry)
+    register_cashflow_budget_tools(registry)
+    register_pnl_and_comparison_tools(registry)
+    register_waterfall_tools(registry)
+
+
+__all__ = ["register_all_tools"]
