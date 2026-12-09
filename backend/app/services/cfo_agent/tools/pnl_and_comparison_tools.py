@@ -12,7 +12,102 @@ from app.schemas.analytics import BreakdownItem
 from app.services.analytics import FinancialAnalyticsService, ZERO, d_quant, d_str, pct_str
 from app.services.cfo_agent.contracts import PeriodWindow, ToolEvidence, ToolResult
 from app.services.cfo_agent.tool_registry import ToolRegistry
-from app.services.cfo_agent.tool_schemas import ComparePeriodsArgs
+from app.services.cfo_agent.tool_schemas import ComparePeriodsArgs, PnLSummaryArgs
+from app.services.reports import build_report
+
+
+def get_pnl_summary_tool(
+    db: Session,
+    ctx: TenantContext,
+    args: PnLSummaryArgs,
+) -> ToolResult:
+    """Return deterministic Profit & Loss statement via `reports.build_report('profit_and_loss')`."""
+    selected_currency = (args.currency or ctx.company.base_currency).upper()
+    period = PeriodWindow(start_date=args.start_date, end_date=args.end_date)
+
+    report = build_report(
+        db=db,
+        company=ctx.company,
+        report_type="profit_and_loss",
+        start_date=args.start_date,
+        end_date=args.end_date,
+        currency=selected_currency,
+    )
+
+    warnings: list[str] = []
+    tot_rev = d_quant(Decimal(str(report.summary.get("total_revenue", "0.00"))))
+    tot_exp = d_quant(Decimal(str(report.summary.get("total_expenses", "0.00"))))
+    has_data = tot_rev != ZERO or tot_exp != ZERO or int(report.summary.get("adjustments_count", 0)) > 0
+    if not has_data:
+        warnings.append(
+            f"No posted P&L transactions found for {report.currency} "
+            f"between {args.start_date.isoformat()} and {args.end_date.isoformat()}."
+        )
+    if report.summary.get("profit_margin_pct") is None and has_data:
+        warnings.append("Net profit margin is null because total revenue is 0.00.")
+
+    # Preserve all total/profitability rows + up to top_n detail lines per section for compact output
+    compact_lines: list[dict[str, object]] = []
+    section_counts: dict[str, int] = {}
+    for line in report.lines:
+        is_total = line.label.startswith("Total ") or line.section == "Profitability"
+        count = section_counts.get(line.section, 0)
+        if is_total or count < args.top_n:
+            compact_lines.append(
+                {
+                    "section": line.section,
+                    "label": line.label,
+                    "amount": line.amount,
+                    "notes": line.notes,
+                }
+            )
+            if not is_total:
+                section_counts[line.section] = count + 1
+
+    data = {
+        "has_data": has_data,
+        "report_type": report.report_type,
+        "title": report.title,
+        "currency": report.currency,
+        **report.summary,
+        "lines": compact_lines,
+        "methodology_notes": report.methodology_notes,
+    }
+
+    summary = (
+        f"P&L summary ({report.currency}, {args.start_date.isoformat()} to "
+        f"{args.end_date.isoformat()}): revenue {report.summary.get('total_revenue', '0.00')}, "
+        f"expenses {report.summary.get('total_expenses', '0.00')}, "
+        f"operating profit {report.summary.get('operating_profit', '0.00')}, "
+        f"net profit {report.summary.get('net_profit', '0.00')}."
+    )
+
+    return ToolResult(
+        tool_name="get_pnl_summary",
+        ok=True,
+        currency=report.currency,
+        period=period,
+        summary=summary,
+        data=data,
+        evidence=[
+            ToolEvidence(
+                source_type="pnl_report",
+                label=f"Profit & Loss Summary ({report.currency}, {args.start_date.isoformat()} to {args.end_date.isoformat()})",
+                record_ids=[],
+                metrics={
+                    "total_revenue": report.summary.get("total_revenue"),
+                    "operating_revenue": report.summary.get("operating_revenue"),
+                    "total_expenses": report.summary.get("total_expenses"),
+                    "operating_expenses": report.summary.get("operating_expenses"),
+                    "operating_profit": report.summary.get("operating_profit"),
+                    "net_profit": report.summary.get("net_profit"),
+                    "profit_margin_pct": report.summary.get("profit_margin_pct"),
+                    "total_adjustments": report.summary.get("total_adjustments"),
+                },
+            )
+        ],
+        warnings=warnings,
+    )
 
 
 def _lookup_breakdown_amount(items: list[BreakdownItem], target: str) -> tuple[str, Decimal] | None:
@@ -188,6 +283,15 @@ def compare_periods_tool(
 
 
 def register_pnl_and_comparison_tools(registry: ToolRegistry) -> None:
+    registry.register(
+        name="get_pnl_summary",
+        description=(
+            "Return deterministic Profit & Loss summary (operating revenue/expenses, operating "
+            "profit, non-operating items, net profit, and adjustments reconciliation) from reports.py."
+        ),
+        input_schema=PnLSummaryArgs,
+        handler=get_pnl_summary_tool,
+    )
     registry.register(
         name="compare_periods",
         description=(
