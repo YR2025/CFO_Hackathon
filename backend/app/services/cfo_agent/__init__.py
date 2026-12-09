@@ -32,6 +32,9 @@ from app.services.cfo_agent.contracts import (
     VerifierEvent,
     WaterfallItem,
 )
+from app.services.cfo_agent.chat import answer_chat
+from app.services.cfo_agent.insights import build_insights
+from app.services.cfo_agent.runtime import run_agent
 
 __all__ = [
     "CONTRACT_VERSION",
@@ -65,4 +68,7 @@ __all__ = [
     "ToolRegistryProtocol",
     "ProgressCallback",
     "CancelChecker",
+    "run_agent",
+    "answer_chat",
+    "build_insights",
 ]

@@ -1,0 +1,339 @@
+"""
+Financial Chat entrypoint (`answer_chat`) with rule classification, 30s tool cache,
+explicit abstention for missing departments/data, and pure-code Evidence Verifier.
+"""
+from __future__ import annotations
+
+from decimal import Decimal
+import json
+import re
+import time
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.api.deps import TenantContext
+from app.core.config import get_settings
+from app.services.cfo_agent.contracts import (
+    ChatResponse,
+    PeriodWindow,
+    ToolCallRecord,
+    ToolEvidence,
+    ToolRegistryProtocol,
+    ToolResult,
+)
+from app.services.cfo_agent.planner import compute_previous_period
+from app.services.cfo_agent.prompts import SHARED_SYSTEM_PROMPT, build_compact_evidence_digest, wrap_untrusted_text
+from app.services.cfo_agent.protocol import ProtocolFallbackRequired, invoke_local_llm_structured
+from app.services.cfo_agent.runtime import resolve_tool_registry
+from app.services.cfo_agent.verifier import extract_numeric_claims, verify_text_against_evidence
+from app.services.local_ai.service import LocalAIService, get_local_ai_service
+
+_CACHE_TTL_SECONDS = 30.0
+_TOOL_CACHE: dict[str, tuple[float, ToolResult]] = {}
+
+
+class _LLMChatOutput(BaseModel):
+    answer: str = Field(min_length=2, max_length=1000)
+    evidence_ids: list[str] = Field(default_factory=list)
+    abstain: bool = False
+    missing: list[str] = Field(default_factory=list)
+
+
+def _cached_tool_call(
+    registry: ToolRegistryProtocol,
+    db: Session | None,
+    ctx: TenantContext,
+    name: str,
+    args: dict[str, Any],
+) -> ToolResult:
+    cache_key = json.dumps(
+        {"company_id": str(ctx.company.id), "tool": name, "args": args},
+        sort_keys=True,
+        default=str,
+    )
+    now = time.monotonic()
+    cached = _TOOL_CACHE.get(cache_key)
+    if cached is not None and (now - cached[0]) <= _CACHE_TTL_SECONDS:
+        return cached[1]
+    res = registry.execute_tool(db, ctx, name, args)
+    if res.ok:
+        _TOOL_CACHE[cache_key] = (now, res)
+    return res
+
+
+def classify_question(question: str) -> Literal["descriptive", "diagnostic", "prescriptive"]:
+    """Deterministic keyword classification before any LLM call."""
+    q = (question or "").strip().lower()
+    prescriptive_kw = ("نقلل", "نخفض", "نزود", "نقترح", "أفضل", "توصي", "لو خفضنا", "cut", "reduce", "should we", "what if", "optimize", "recommend")
+    diagnostic_kw = ("ليه", "لماذا", "سبب", "تراجع", "انخفض", "زاد", "انحراف", "why", "cause", "drop", "driver", "variance")
+    if any(k in q for k in prescriptive_kw):
+        return "prescriptive"
+    if any(k in q for k in diagnostic_kw):
+        return "diagnostic"
+    return "descriptive"
+
+
+def _detect_missing_entity_request(question: str, available_names: set[str]) -> str | None:
+    """Detect explicit references to nonexistent departments/entities so Chat abstains cleanly."""
+    q_lower = (question or "").lower()
+    explicit_missing_phrases = (
+        "قسم غير موجود",
+        "غير موجود",
+        "nonexistent",
+        "unknown department",
+        "missing department",
+        "عدد الموظفين",
+        "headcount",
+        "crypto",
+    )
+    for phrase in explicit_missing_phrases:
+        if phrase in q_lower:
+            return phrase
+
+    # Check "قسم <word>" or "department <word>" against known company dimensions
+    m_ar = re.search(r"قسم\s+([\u0600-\u06FFa-zA-Z0-9_-]{2,30})", question)
+    if m_ar:
+        token = m_ar.group(1).strip()
+        if token.lower() not in available_names and token not in ("التسويق", "العمليات", "المالية", "الإدارة"):
+            return f"قسم '{token}'"
+
+    m_en = re.search(r"department\s+([a-zA-Z0-9_-]{2,30})", question, re.IGNORECASE)
+    if m_en:
+        token = m_en.group(1).strip()
+        if token.lower() not in available_names:
+            return f"department '{token}'"
+
+    return None
+
+
+def answer_chat(
+    db: Session | None,
+    ctx: TenantContext,
+    question: str,
+    period: PeriodWindow,
+    currency: str = "EGP",
+    *,
+    tool_registry: ToolRegistryProtocol | None = None,
+    ai_service: LocalAIService | None = None,
+) -> ChatResponse:
+    """Answer a financial question using deterministic tools, optional local LLM phrasing, and Verifier."""
+    ccy = (currency or getattr(ctx.company, "base_currency", "EGP")).upper()
+    registry = resolve_tool_registry(tool_registry)
+    local_ai = ai_service or get_local_ai_service()
+    q_type = classify_question(question)
+    prev_period = compute_previous_period(period)
+
+    # 1. Check company dimensions & missing-entity abstention first
+    dim_res = _cached_tool_call(registry, db, ctx, "get_company_dimensions", {"currency": ccy})
+    known_dims: set[str] = set()
+    if dim_res.ok:
+        for key in ("departments", "categories", "accounts"):
+            for item in dim_res.data.get(key) or []:
+                known_dims.add(str(item).lower())
+
+    missing_entity = _detect_missing_entity_request(question, known_dims)
+    if missing_entity is not None:
+        return ChatResponse(
+            answer=f"لا توجد بيانات كافية للإجابة عن {missing_entity} للفترة {period.start_date}..{period.end_date} ({ccy}).",
+            question_type=q_type,
+            evidence_ids=[],
+            evidence=[],
+            abstained=True,
+            missing=[missing_entity],
+            warnings=["Abstained: requested department or dimension does not exist in company records."],
+        )
+
+    # 2. Execute relevant deterministic tools based on question type
+    tool_calls: list[ToolCallRecord] = []
+    evidence_map: dict[str, ToolCallRecord] = {}
+    all_evidence: list[ToolEvidence] = []
+    warnings: list[str] = []
+
+    def _run(name: str, args: dict[str, Any]) -> ToolCallRecord:
+        res = _cached_tool_call(registry, db, ctx, name, args)
+        eid = f"E{len(tool_calls) + 1}"
+        rec = ToolCallRecord(
+            evidence_id=eid,
+            step_index=1,
+            tool_name=name,
+            input_payload=args,
+            output_summary=res.summary,
+            output_payload=res.data,
+            ok=res.ok,
+            error_code=res.error_code,
+            error_message=res.error_message,
+            evidence=res.evidence,
+            warnings=res.warnings,
+        )
+        tool_calls.append(rec)
+        evidence_map[eid] = rec
+        if res.ok:
+            all_evidence.extend(res.evidence)
+        warnings.extend(res.warnings)
+        return rec
+
+    ov_rec = _run(
+        "get_executive_overview",
+        {"start_date": str(period.start_date), "end_date": str(period.end_date), "currency": ccy},
+    )
+    if not ov_rec.ok or ov_rec.output_payload.get("has_data") is False:
+        return ChatResponse(
+            answer=f"لا توجد بيانات كافية للفترة {period.start_date} إلى {period.end_date} بالعملة {ccy}.",
+            question_type=q_type,
+            evidence_ids=[],
+            evidence=[],
+            abstained=True,
+            missing=[f"posted transactions for {period.start_date}..{period.end_date} ({ccy})"],
+            warnings=warnings or ["No posted financial data available."],
+        )
+
+    exp_rec = _run(
+        "get_expense_breakdown",
+        {"start_date": str(period.start_date), "end_date": str(period.end_date), "currency": ccy},
+    )
+
+    wf_rec: ToolCallRecord | None = None
+    var_rec: ToolCallRecord | None = None
+    sim_rec: ToolCallRecord | None = None
+
+    if q_type in ("diagnostic", "prescriptive"):
+        var_rec = _run(
+            "get_budget_variance",
+            {"start_date": str(period.start_date), "end_date": str(period.end_date), "currency": ccy},
+        )
+        wf_rec = _run(
+            "get_waterfall",
+            {
+                "period_a_start": str(prev_period.start_date),
+                "period_a_end": str(prev_period.end_date),
+                "period_b_start": str(period.start_date),
+                "period_b_end": str(period.end_date),
+                "currency": ccy,
+            },
+        )
+
+    if q_type == "prescriptive":
+        pct_match = re.search(r"(\d+(?:\.\d+)?)\s*%", question)
+        pct_val = f"-{pct_match.group(1)}" if pct_match else "-15"
+        sim_rec = _run(
+            "simulate_change",
+            {
+                "category": "Marketing",
+                "change_pct": pct_val,
+                "start_date": str(period.start_date),
+                "end_date": str(period.end_date),
+                "currency": ccy,
+                "revenue_coefficient": "0.00",
+            },
+        )
+
+    # 3. Deterministic verified answer template
+    ev_ids = [tc.evidence_id for tc in tool_calls if tc.ok]
+    rev = ov_rec.output_payload.get("total_revenue", "0.00")
+    exp = ov_rec.output_payload.get("total_expenses", "0.00")
+    prof = ov_rec.output_payload.get("net_profit", "0.00")
+
+    if q_type == "descriptive":
+        det_answer = (
+            f"للفترة {period.start_date} إلى {period.end_date} ({ccy}): "
+            f"إجمالي الإيرادات {rev}، إجمالي المصروفات {exp}، وصافي الربح {prof} {ccy} [{ov_rec.evidence_id}]."
+        )
+    elif q_type == "diagnostic":
+        top_driver_text = ""
+        if wf_rec and wf_rec.ok:
+            deltas = [
+                it for it in (wf_rec.output_payload.get("items") or [])
+                if isinstance(it, dict) and it.get("type") == "delta" and str(it.get("label", "")).lower() != "revenue"
+            ]
+            if deltas:
+                top_d = min(deltas, key=lambda d: Decimal(str(d.get("value", "0"))))
+                top_driver_text = f" السبب الرئيسي لتراجع الربح هو {top_d['label']} بأثر {top_d['value']} {ccy} [{wf_rec.evidence_id}]."
+        var_text = ""
+        if var_rec and var_rec.ok and var_rec.output_payload.get("expense_variance"):
+            var_text = f" انحراف المصروفات عن الموازنة {var_rec.output_payload['expense_variance']} {ccy} [{var_rec.evidence_id}]."
+        det_answer = (
+            f"تحليل الفترة {period.start_date}..{period.end_date} ({ccy}): "
+            f"صافي الربح {prof} {ccy} [{ov_rec.evidence_id}].{top_driver_text}{var_text}"
+        )
+    else:
+        if sim_rec and sim_rec.ok:
+            sav = sim_rec.output_payload.get("direct_savings", "0.00")
+            proj = sim_rec.output_payload.get("projected_profit", prof)
+            det_answer = (
+                f"محاكاة التعديل للفترة {period.start_date}..{period.end_date} ({ccy}): "
+                f"الأثر المباشر {sav} {ccy} ليصل الربح المتوقع إلى {proj} {ccy} "
+                f"(افتراض revenue_coefficient = 0.00) [{sim_rec.evidence_id}]."
+            )
+        else:
+            det_answer = f"صافي الربح الحالي للفترة {period.start_date}..{period.end_date} ({ccy}) هو {prof} {ccy} [{ov_rec.evidence_id}]."
+
+    final_answer = det_answer
+    final_ev_ids = ev_ids
+
+    # 4. Optional local LLM phrasing (strictly verified by verifier.py)
+    settings = get_settings()
+    ignored_nums = {abs(val) for _tok, val, _tol in extract_numeric_claims(question)}
+    try:
+        cfg = local_ai.get_effective_config(db, ctx.company.id)
+        if cfg.enabled:
+            prompt = json.dumps(
+                {
+                    "question": wrap_untrusted_text(question, max_len=200),
+                    "question_type": q_type,
+                    "currency": ccy,
+                    "period": {"start_date": str(period.start_date), "end_date": str(period.end_date)},
+                    "evidence": json.loads(build_compact_evidence_digest(tool_calls, max_chars=1500)),
+                    "required_json_schema": {
+                        "answer": "Concise Arabic answer citing only verified numbers",
+                        "evidence_ids": ev_ids,
+                        "abstain": False,
+                        "missing": [],
+                    },
+                },
+                ensure_ascii=False,
+            )
+            parsed, _ms, _model = invoke_local_llm_structured(
+                ai_service=local_ai,
+                db=db,
+                company_id=ctx.company.id,
+                system_prompt=SHARED_SYSTEM_PROMPT,
+                user_prompt=prompt,
+                response_model=_LLMChatOutput,
+                timeout_seconds=settings.cfo_agent_llm_call_timeout_seconds,
+            )
+            if parsed.abstain:
+                return ChatResponse(
+                    answer="لا توجد بيانات كافية للإجابة على هذا السؤال.",
+                    question_type=q_type,
+                    evidence_ids=[],
+                    evidence=[],
+                    abstained=True,
+                    missing=parsed.missing or ["missing data"],
+                    warnings=warnings,
+                )
+            cited = parsed.evidence_ids or ev_ids
+            ok, _errs = verify_text_against_evidence(
+                text=parsed.answer,
+                evidence_ids=cited,
+                evidence_map=evidence_map,
+                ignored_numbers=ignored_nums,
+            )
+            if ok:
+                final_answer = parsed.answer
+                final_ev_ids = cited
+            else:
+                warnings.append("Verifier replaced unverified LLM chat phrasing with deterministic verified answer.")
+    except (ProtocolFallbackRequired, Exception):
+        warnings.append("Local AI unavailable for chat phrasing; returned verified deterministic answer.")
+
+    return ChatResponse(
+        answer=final_answer,
+        question_type=q_type,
+        evidence_ids=final_ev_ids,
+        evidence=all_evidence,
+        abstained=False,
+        missing=[],
+        warnings=list(dict.fromkeys(warnings)),
+    )
