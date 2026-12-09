@@ -56,6 +56,14 @@ class Settings(BaseSettings):
     local_ai_max_sample_rows: int = Field(default=5)
     local_ai_allow_private_lan: bool = Field(default=True)
 
+    # CFO Agent Runtime Limits (Person 1 coordinated additive config)
+    cfo_agent_max_steps: int = Field(default=6)
+    cfo_agent_max_tool_calls: int = Field(default=10)
+    cfo_agent_run_timeout_seconds: int = Field(default=120)
+    cfo_agent_llm_call_timeout_seconds: int = Field(default=30)
+    cfo_agent_tool_output_max_chars: int = Field(default=4000)
+    cfo_agent_demo_mode: bool = Field(default=False)
+
     @property
     def cors_origin_list(self) -> List[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

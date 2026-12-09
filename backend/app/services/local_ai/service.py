@@ -671,6 +671,50 @@ class LocalAIService:
                 cautions=det_cautions,
             )
 
+    def generate_structured_json(
+        self,
+        *,
+        db: Session | None,
+        company_id: Any | None,
+        system_prompt: str,
+        user_prompt: str,
+        timeout_seconds: int | None = None,
+        num_ctx: int | None = None,
+        num_predict: int | None = None,
+    ) -> tuple[dict[str, Any], int, str]:
+        """
+        Generic strictly-local structured JSON inference entry point for CFO Agent Runtime.
+        Enforces local/private-LAN URL policy, single-concurrency semaphore, and configured
+        timeouts without altering any existing import-preparation methods.
+        """
+        settings = get_settings()
+        cfg = self.get_effective_config(db, company_id)
+        if not cfg.enabled:
+            raise LocalAIUnavailableError("Local AI is disabled for this workspace.")
+
+        safe_url = validate_local_ai_url(
+            cfg.base_url,
+            deployment_mode=cfg.deployment_mode,
+            allow_private_lan=cfg.allow_private_lan,
+        )
+        effective_timeout = min(
+            int(cfg.timeout_seconds),
+            int(timeout_seconds or settings.cfo_agent_llm_call_timeout_seconds),
+        )
+        raw_json, elapsed_ms = self._provider.generate_json(
+            base_url=safe_url,
+            model_name=cfg.model_name,
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            timeout_seconds=max(1, effective_timeout),
+            num_ctx=int(num_ctx or cfg.num_ctx),
+            num_predict=int(num_predict or cfg.num_predict),
+            keep_alive=cfg.keep_alive,
+            deployment_mode=cfg.deployment_mode,
+            allow_private_lan=cfg.allow_private_lan,
+        )
+        return raw_json, elapsed_ms, cfg.model_name
+
 
 _default_local_ai_service: LocalAIService | None = None
 
