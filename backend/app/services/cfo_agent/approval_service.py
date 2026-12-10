@@ -141,50 +141,34 @@ def _exec_export_audit_pack(
     executed_at: datetime,
 ) -> dict[str, Any]:
     """
-    Generate a read-only audit pack file (PDF when report service is available,
-    otherwise verified JSON audit manifest) and persist its path in `execution_result`.
+    Generate a read-only verified JSON audit pack manifest from persisted run data
+    and persist its path in `execution_result`. Never mutates financial ledger tables.
     """
     settings = get_settings()
     run = repo.get_run(db, ctx.company.id, approval.run_id, with_children=True)
     export_dir: Path = settings.backup_path / "cfo_agent_audit_packs" / str(ctx.company.id)
     export_dir.mkdir(parents=True, exist_ok=True)
 
-    pdf_bytes: bytes | None = None
-    try:
-        from app.services.cfo_agent import report as report_mod  # type: ignore[attr-defined]
-
-        render_fn = getattr(report_mod, "render_cfo_agent_run_pdf", None)
-        if callable(render_fn) and run is not None:
-            pdf_bytes = render_fn(run, ctx.company)
-    except ImportError:
-        pdf_bytes = None
-
-    if pdf_bytes is not None:
-        artifact_path = export_dir / f"cfo_agent_run_{approval.run_id}.pdf"
-        artifact_path.write_bytes(pdf_bytes)
-        artifact_format = "pdf"
-        size_bytes = len(pdf_bytes)
-    else:
-        artifact_path = export_dir / f"cfo_agent_run_{approval.run_id}_audit_pack.json"
-        manifest = {
-            "company_id": str(ctx.company.id),
-            "company_name": ctx.company.name,
-            "run_id": str(approval.run_id),
-            "recommendation_id": str(rec.id),
-            "objective": run.objective if run is not None else "",
-            "currency": run.currency if run is not None else ctx.company.base_currency,
-            "period_start": run.period_start.isoformat() if run is not None else None,
-            "period_end": run.period_end.isoformat() if run is not None else None,
-            "status": run.status if run is not None else "unknown",
-            "executive_summary": run.executive_summary if run is not None else "",
-            "findings_count": len(run.findings) if run is not None else 0,
-            "tool_calls_count": len(run.tool_calls) if run is not None else 0,
-            "generated_at": executed_at.isoformat(),
-        }
-        encoded = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
-        artifact_path.write_bytes(encoded)
-        artifact_format = "json"
-        size_bytes = len(encoded)
+    artifact_path = export_dir / f"cfo_agent_run_{approval.run_id}_audit_pack.json"
+    manifest = {
+        "company_id": str(ctx.company.id),
+        "company_name": ctx.company.name,
+        "run_id": str(approval.run_id),
+        "recommendation_id": str(rec.id),
+        "objective": run.objective if run is not None else "",
+        "currency": run.currency if run is not None else ctx.company.base_currency,
+        "period_start": run.period_start.isoformat() if run is not None else None,
+        "period_end": run.period_end.isoformat() if run is not None else None,
+        "status": run.status if run is not None else "unknown",
+        "executive_summary": run.executive_summary if run is not None else "",
+        "findings_count": len(run.findings) if run is not None else 0,
+        "tool_calls_count": len(run.tool_calls) if run is not None else 0,
+        "generated_at": executed_at.isoformat(),
+    }
+    encoded = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
+    artifact_path.write_bytes(encoded)
+    artifact_format = "json"
+    size_bytes = len(encoded)
 
     return {
         "action_type": "export_audit_pack",

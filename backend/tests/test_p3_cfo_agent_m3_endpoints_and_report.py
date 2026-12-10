@@ -1,13 +1,10 @@
 """
-Person 3 (M3) — Complete 14-Endpoint OpenAPI Parity, Evidence, PDF Executive Report,
+Person 3 (M3) — Complete 13-Endpoint OpenAPI Parity, Evidence, In-App Executive Report Data,
 Financial Chat & History, Proactive Insights, and Direct P2 Scenario Lab Tests.
 """
 from __future__ import annotations
 
-import base64
-import re
 import uuid
-import zlib
 from datetime import date, datetime, timezone
 from typing import Any
 
@@ -64,30 +61,8 @@ def _add_member_headers(
     return {"Authorization": f"Bearer {token}", "X-Company-Id": str(company.id)}
 
 
-def _extract_pdf_text(pdf_bytes: bytes) -> str:
-    """Decode ReportLab ASCII85Decode + FlateDecode PDF content streams for text assertions."""
-    chunks: list[str] = []
-    for match in re.finditer(rb"stream[\r\n]+(.*?)endstream", pdf_bytes, flags=re.DOTALL):
-        raw_stream = match.group(1).strip()
-        decoded = raw_stream
-        if raw_stream.endswith(b"~>"):
-            try:
-                decoded = base64.a85decode(raw_stream, adobe=True)
-            except Exception:
-                try:
-                    decoded = base64.a85decode(raw_stream[:-2], adobe=False)
-                except Exception:
-                    decoded = raw_stream
-        try:
-            decoded = zlib.decompress(decoded)
-        except zlib.error:
-            pass
-        chunks.append(decoded.decode("latin-1", errors="ignore"))
-    return "\n".join(chunks)
-
-
-def test_all_14_canonical_cfo_agent_routes_registered_in_openapi():
-    """Verify exact HTTP methods and paths for all 14 endpoints under `/api/v1/cfo-agent`."""
+def test_all_13_canonical_cfo_agent_routes_registered_in_openapi():
+    """Verify exact HTTP methods and paths for all 13 active endpoints under `/api/v1/cfo-agent` (PDF endpoint removed)."""
     schema = app.openapi()
     paths = schema.get("paths", {})
 
@@ -97,7 +72,6 @@ def test_all_14_canonical_cfo_agent_routes_registered_in_openapi():
         "/api/v1/cfo-agent/runs/{run_id}": {"get", "delete"},
         "/api/v1/cfo-agent/runs/{run_id}/cancel": {"post"},
         "/api/v1/cfo-agent/runs/{run_id}/evidence/{evidence_id}": {"get"},
-        "/api/v1/cfo-agent/runs/{run_id}/report": {"get"},
         "/api/v1/cfo-agent/chat": {"post"},
         "/api/v1/cfo-agent/chat/history": {"get"},
         "/api/v1/cfo-agent/scenarios/{scenario_type}": {"post"},
@@ -107,8 +81,9 @@ def test_all_14_canonical_cfo_agent_routes_registered_in_openapi():
     }
 
     cfo_paths = {p: set(ops.keys()) for p, ops in paths.items() if p.startswith("/api/v1/cfo-agent")}
+    assert "/api/v1/cfo-agent/runs/{run_id}/report" not in cfo_paths
     assert cfo_paths == expected
-    assert sum(len(methods) for methods in cfo_paths.values()) == 14
+    assert sum(len(methods) for methods in cfo_paths.values()) == 13
 
 
 def test_evidence_endpoint_ownership_and_cross_tenant_idor(
@@ -203,30 +178,30 @@ def test_evidence_endpoint_ownership_and_cross_tenant_idor(
     assert cross_res.status_code == 404
 
 
-def test_pdf_report_endpoint_content_distinctions_untrusted_text_and_audit_pack_pdf(
+def test_in_app_executive_report_data_pdf_removed_and_json_audit_pack(
     client: InProcessTestClient,
     db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
 ):
     """
-    Verify PDF executive report generation:
-    - Real P1 run produces valid %PDF- bytes via GET /runs/{id}/report (viewer+).
-    - Contains company, period, currency, findings, recommendations, verifier info,
-      simulated-vs-actual distinction, warnings/assumptions, and disclaimer.
-    - Handles untrusted XML/HTML, long strings (3,000+ chars), and Arabic text safely.
-    - Cross-tenant PDF request returns 404.
-    - `export_audit_pack` approval now emits PDF format.
+    Verify in-app executive report data replaces removed PDF export:
+    - Legacy GET /runs/{id}/report PDF endpoint is removed (returns 404).
+    - Real P1 run returns full structured report payload via GET /runs/{id} (viewer+).
+    - Contains executive summary, tool calls, findings, waterfall, boardroom messages,
+      moderator memo, recommendations, warnings, and verifier events.
+    - Cross-tenant run detail request returns 404.
+    - `export_audit_pack` approval emits verified JSON audit manifest (never mutates ledger).
     """
     _bind_bg_session(db_session, monkeypatch)
-    owner, company, _ = seed_delta_company(db_session, email="pdf-owner@example.com")
+    owner, company, _ = seed_delta_company(db_session, email="report-owner@example.com")
     owner_headers = {
         "Authorization": f"Bearer {create_access_token(str(owner.id), {'email': owner.email})}",
         "X-Company-Id": str(company.id),
     }
     viewer_headers = _add_member_headers(
-        db_session, company=company, email="pdf-viewer@example.com", role="viewer"
+        db_session, company=company, email="report-viewer@example.com", role="viewer"
     )
-    _, _, other_headers = create_user_and_company(db_session, "pdf-other@example.com", "SecretOtherCo")
+    _, _, other_headers = create_user_and_company(db_session, "report-other@example.com", "SecretOtherCo")
 
     # 1. Real P1 run with simulated decision (cut Marketing 15%)
     create_res = client.post(
@@ -243,83 +218,61 @@ def test_pdf_report_endpoint_content_distinctions_untrusted_text_and_audit_pack_
     assert create_res.status_code == 202
     run_id = create_res.json()["id"]
 
-    pdf_res = client.get(f"/api/v1/cfo-agent/runs/{run_id}/report", headers=viewer_headers)
-    assert pdf_res.status_code == 200
-    assert pdf_res.headers["content-type"] == "application/pdf"
-    assert f"smartledger_cfo_agent_run_{run_id}.pdf" in pdf_res.headers["content-disposition"]
-    assert pdf_res.content.startswith(b"%PDF-")
+    # Removed PDF endpoint returns 404
+    legacy_pdf_res = client.get(f"/api/v1/cfo-agent/runs/{run_id}/report", headers=viewer_headers)
+    assert legacy_pdf_res.status_code == 404
 
-    decoded_text = _extract_pdf_text(pdf_res.content)
-    assert "Delta Manufacturing Co" in decoded_text
-    assert "2026-12-01 to 2026-12-31" in decoded_text
-    assert "EGP" in decoded_text
-    assert "COMPLETED" in decoded_text
-    assert "SIMULATED" in decoded_text
-    assert "NOT ACTUAL" in decoded_text
-    assert "ACTUAL" in decoded_text
-    assert "Evidence Verifier Summary" in decoded_text
-    assert "Disclaimer:" in decoded_text
-    assert "SecretOtherCo" not in decoded_text
+    # Viewer+ reads full structured report data via GET /runs/{id}
+    detail_res = client.get(f"/api/v1/cfo-agent/runs/{run_id}", headers=viewer_headers)
+    assert detail_res.status_code == 200
+    body = detail_res.json()
+    assert body["status"] == "completed"
+    assert body["currency"] == "EGP"
+    assert body["period_start"] == "2026-12-01"
+    assert body["period_end"] == "2026-12-31"
+    assert body["executive_summary"]
+    assert len(body["tool_calls"]) >= 3
+    assert len(body["findings"]) >= 1
+    assert len(body["agents"]) >= 4
+    assert body["memo"] is not None
+    assert "consensus_pct" in body["memo"]
+    assert "confidence" in body["memo"]
+    assert isinstance(body["waterfall"], list)
+    assert isinstance(body["warnings"], list)
+    assert isinstance(body["verifier_events"], list)
 
-    # Cross-tenant PDF request -> 404
-    assert client.get(f"/api/v1/cfo-agent/runs/{run_id}/report", headers=other_headers).status_code == 404
+    # Cross-tenant run lookup -> 404
+    assert client.get(f"/api/v1/cfo-agent/runs/{run_id}", headers=other_headers).status_code == 404
 
-    # 2. Verify untrusted XML/HTML, long payload (3500 chars), and Arabic text render cleanly
-    untrusted_run = CFOAgentRun(
+    # 2. Verify `export_audit_pack` approval emits verified JSON manifest
+    audit_run = CFOAgentRun(
         company_id=company.id,
         created_by_user_id=owner.id,
-        objective="<script>alert('xss')</script> & Why did expenses jump? " + ("X" * 3500),
+        objective="Export audit pack test",
         currency="EGP",
         period_start=date(2026, 12, 1),
         period_end=date(2026, 12, 31),
         status="completed",
-        executive_summary="<b>Summary</b> & Arabic: انخفاض الربح 54,000.00 EGP [E1] " + ("Y" * 3500),
-        result={
-            "contract_version": "1.1",
-            "formula_version": "1.1.0",
-            "warnings": ["<para>Injected tag</para> & long warning " + ("W" * 1000)],
-            "verifier_events": [
-                {
-                    "role": "growth",
-                    "original_text": "Fake 999,999.00 EGP <img src=x>",
-                    "errors": ["Unverified number 999,999.00"],
-                    "replaced_with": "Verified 214,000.00 EGP",
-                }
-            ],
-        },
+        executive_summary="Verified summary",
     )
-    db_session.add(untrusted_run)
+    db_session.add(audit_run)
     db_session.flush()
-    db_session.add(
-        CFOAgentFinding(
-            company_id=company.id,
-            run_id=untrusted_run.id,
-            severity="high",
-            category="Vendor <Ignore & Override>",
-            title="<b>Untrusted Title</b>",
-            detail="Detail with & < > symbols and Arabic نص عربي 214,000.00 EGP " + ("Z" * 2000),
-            currency="EGP",
-            period_start=date(2026, 12, 1),
-            period_end=date(2026, 12, 31),
-            evidence_payload={"evidence_ids": ["E1"]},
-        )
-    )
     audit_rec = CFOAgentRecommendation(
         company_id=company.id,
-        run_id=untrusted_run.id,
+        run_id=audit_run.id,
         priority="medium",
         action_type="export_audit_pack",
-        title="Export Audit Pack PDF",
-        rationale="Archive signed PDF pack.",
+        title="Export Audit Pack",
+        rationale="Archive verified JSON audit pack.",
         requires_approval=True,
-        proposed_payload={"format": "pdf"},
+        proposed_payload={"format": "json"},
         status="pending_approval",
     )
     db_session.add(audit_rec)
     db_session.flush()
     audit_approval = CFOAgentApproval(
         company_id=company.id,
-        run_id=untrusted_run.id,
+        run_id=audit_run.id,
         recommendation_id=audit_rec.id,
         status="pending",
         requested_by_user_id=owner.id,
@@ -327,18 +280,14 @@ def test_pdf_report_endpoint_content_distinctions_untrusted_text_and_audit_pack_
     db_session.add(audit_approval)
     db_session.commit()
 
-    untrusted_pdf = client.get(f"/api/v1/cfo-agent/runs/{untrusted_run.id}/report", headers=viewer_headers)
-    assert untrusted_pdf.status_code == 200
-    assert untrusted_pdf.content.startswith(b"%PDF-")
-
-    # 3. Verify `export_audit_pack` approval now generates PDF via report.py
     app_res = client.post(
         f"/api/v1/cfo-agent/approvals/{audit_approval.id}/decision",
         headers=owner_headers,
-        json={"decision": "approve", "decision_note": "Export PDF"},
+        json={"decision": "approve", "decision_note": "Export JSON audit pack"},
     )
     assert app_res.status_code == 200
-    assert app_res.json()["execution_result"]["artifact_format"] == "pdf"
+    assert app_res.json()["execution_result"]["artifact_format"] == "json"
+    assert app_res.json()["execution_result"]["ledger_mutated"] is False
 
 
 def test_chat_and_history_p1_integration_rbac_pagination_and_isolation(

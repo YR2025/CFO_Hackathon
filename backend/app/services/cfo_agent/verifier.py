@@ -332,8 +332,10 @@ def maybe_plant_demo_wrong_number(
         updated_text = updated_text.replace("214,000", "241,000", 1)
     elif "214" in updated_text:
         updated_text = updated_text.replace("214", "241", 1)
-    else:
+    elif re.search(r"[\u0600-\u06FF]", updated_text):
         updated_text = f"{updated_text} (مصروف التسويق المزعوم 241,000.00)"
+    else:
+        updated_text = f"{updated_text} (claimed Marketing spend 241,000.00)"
     return claim.model_copy(update={"claim": updated_text})
 
 

@@ -23,13 +23,14 @@ from app.services.cfo_agent.contracts import (
     ToolRegistryProtocol,
     ToolResult,
 )
+from app.services.cfo_agent.language import LanguageCode, detect_language
 from app.services.cfo_agent.planner import (
     ARABIC_CATEGORY_ALIASES,
     compute_previous_period,
     parse_signed_change_pct,
     resolve_category_from_text,
 )
-from app.services.cfo_agent.prompts import SHARED_SYSTEM_PROMPT, build_compact_evidence_digest, wrap_untrusted_text
+from app.services.cfo_agent.prompts import build_compact_evidence_digest, build_system_prompt, wrap_untrusted_text
 from app.services.cfo_agent.protocol import ProtocolFallbackRequired, invoke_local_llm_structured
 from app.services.cfo_agent.runtime import resolve_tool_registry
 from app.services.cfo_agent.verifier import extract_numeric_claims, verify_text_against_evidence
@@ -68,14 +69,21 @@ def _cached_tool_call(
     return res
 
 
+def _has_keyword_boundary(text: str, keywords: tuple[str, ...]) -> bool:
+    for kw in keywords:
+        if re.search(rf"(?<![\w\u0600-\u06FF]){re.escape(kw)}(?![\w\u0600-\u06FF])", text):
+            return True
+    return False
+
+
 def classify_question(question: str) -> Literal["descriptive", "diagnostic", "prescriptive"]:
-    """Deterministic keyword classification before any LLM call."""
+    """Deterministic keyword classification before any LLM call (word-boundary safe for AR/EN)."""
     q = (question or "").strip().lower()
     prescriptive_kw = ("نقلل", "نخفض", "نزود", "نقترح", "أفضل", "توصي", "لو خفضنا", "cut", "reduce", "should we", "what if", "optimize", "recommend")
     diagnostic_kw = ("ليه", "لماذا", "سبب", "تراجع", "انخفض", "زاد", "انحراف", "why", "cause", "drop", "driver", "variance")
-    if any(k in q for k in prescriptive_kw):
+    if _has_keyword_boundary(q, prescriptive_kw):
         return "prescriptive"
-    if any(k in q for k in diagnostic_kw):
+    if _has_keyword_boundary(q, diagnostic_kw):
         return "diagnostic"
     return "descriptive"
 
@@ -129,6 +137,7 @@ def answer_chat(
 ) -> ChatResponse:
     """Answer a financial question using deterministic tools, optional local LLM phrasing, and Verifier."""
     ccy = (currency or getattr(ctx.company, "base_currency", "EGP")).upper()
+    lang: LanguageCode = detect_language(question)
     registry = resolve_tool_registry(tool_registry)
     local_ai = ai_service or get_local_ai_service()
     q_type = classify_question(question)
@@ -144,8 +153,13 @@ def answer_chat(
 
     missing_entity = _detect_missing_entity_request(question, known_dims)
     if missing_entity is not None:
+        abstain_msg = (
+            f"لا توجد بيانات كافية للإجابة عن {missing_entity} للفترة {period.start_date}..{period.end_date} ({ccy})."
+            if lang == "ar"
+            else f"Insufficient data to answer about {missing_entity} for {period.start_date}..{period.end_date} ({ccy})."
+        )
         return ChatResponse(
-            answer=f"لا توجد بيانات كافية للإجابة عن {missing_entity} للفترة {period.start_date}..{period.end_date} ({ccy}).",
+            answer=abstain_msg,
             question_type=q_type,
             evidence_ids=[],
             evidence=[],
@@ -188,8 +202,13 @@ def answer_chat(
         {"start_date": str(period.start_date), "end_date": str(period.end_date), "currency": ccy},
     )
     if not ov_rec.ok or ov_rec.output_payload.get("has_data") is False:
+        no_data_msg = (
+            f"لا توجد بيانات كافية للفترة {period.start_date} إلى {period.end_date} بالعملة {ccy}."
+            if lang == "ar"
+            else f"Insufficient posted financial data for {period.start_date} to {period.end_date} in {ccy}."
+        )
         return ChatResponse(
-            answer=f"لا توجد بيانات كافية للفترة {period.start_date} إلى {period.end_date} بالعملة {ccy}.",
+            answer=no_data_msg,
             question_type=q_type,
             evidence_ids=[],
             evidence=[],
@@ -263,10 +282,16 @@ def answer_chat(
     prof = ov_rec.output_payload.get("net_profit", "0.00")
 
     if q_type == "descriptive":
-        det_answer = (
-            f"للفترة {period.start_date} إلى {period.end_date} ({ccy}): "
-            f"إجمالي الإيرادات {rev}، إجمالي المصروفات {exp}، وصافي الربح {prof} {ccy} [{ov_rec.evidence_id}]."
-        )
+        if lang == "ar":
+            det_answer = (
+                f"للفترة {period.start_date} إلى {period.end_date} ({ccy}): "
+                f"إجمالي الإيرادات {rev}، إجمالي المصروفات {exp}، وصافي الربح {prof} {ccy} [{ov_rec.evidence_id}]."
+            )
+        else:
+            det_answer = (
+                f"For {period.start_date} to {period.end_date} ({ccy}): "
+                f"total revenue is {rev}, total expenses are {exp}, and net profit is {prof} {ccy} [{ov_rec.evidence_id}]."
+            )
     elif q_type == "diagnostic":
         top_driver_text = ""
         if wf_rec and wf_rec.ok:
@@ -276,37 +301,66 @@ def answer_chat(
             ]
             if deltas:
                 top_d = min(deltas, key=lambda d: Decimal(str(d.get("value", "0"))))
-                top_driver_text = f" السبب الرئيسي لتراجع الربح هو {top_d['label']} بأثر {top_d['value']} {ccy} [{wf_rec.evidence_id}]."
+                if lang == "ar":
+                    top_driver_text = f" السبب الرئيسي لتراجع الربح هو {top_d['label']} بأثر {top_d['value']} {ccy} [{wf_rec.evidence_id}]."
+                else:
+                    top_driver_text = f" The primary negative profit driver is {top_d['label']} with an impact of {top_d['value']} {ccy} [{wf_rec.evidence_id}]."
         var_text = ""
         if var_rec and var_rec.ok and var_rec.output_payload.get("expense_variance"):
-            var_text = f" انحراف المصروفات عن الموازنة {var_rec.output_payload['expense_variance']} {ccy} [{var_rec.evidence_id}]."
-        det_answer = (
-            f"تحليل الفترة {period.start_date}..{period.end_date} ({ccy}): "
-            f"صافي الربح {prof} {ccy} [{ov_rec.evidence_id}].{top_driver_text}{var_text}"
-        )
+            if lang == "ar":
+                var_text = f" انحراف المصروفات عن الموازنة {var_rec.output_payload['expense_variance']} {ccy} [{var_rec.evidence_id}]."
+            else:
+                var_text = f" Expense variance vs budget is {var_rec.output_payload['expense_variance']} {ccy} [{var_rec.evidence_id}]."
+        if lang == "ar":
+            det_answer = (
+                f"تحليل الفترة {period.start_date}..{period.end_date} ({ccy}): "
+                f"صافي الربح {prof} {ccy} [{ov_rec.evidence_id}].{top_driver_text}{var_text}"
+            )
+        else:
+            det_answer = (
+                f"Analysis for {period.start_date}..{period.end_date} ({ccy}): "
+                f"net profit is {prof} {ccy} [{ov_rec.evidence_id}].{top_driver_text}{var_text}"
+            )
     else:
         if sim_rec and sim_rec.ok:
             sav = sim_rec.output_payload.get("direct_savings", "0.00")
             proj = sim_rec.output_payload.get("projected_profit", prof)
             sim_cat_name = sim_rec.output_payload.get("category", sim_target_cat or "")
-            det_answer = (
-                f"محاكاة تعديل {sim_cat_name} للفترة {period.start_date}..{period.end_date} ({ccy}): "
-                f"الأثر المباشر {sav} {ccy} ليصل الربح المتوقع إلى {proj} {ccy} "
-                f"(افتراض revenue_coefficient = 0.00) [{sim_rec.evidence_id}]."
-            )
+            if lang == "ar":
+                det_answer = (
+                    f"محاكاة تعديل {sim_cat_name} للفترة {period.start_date}..{period.end_date} ({ccy}): "
+                    f"الأثر المباشر {sav} {ccy} ليصل الربح المتوقع إلى {proj} {ccy} "
+                    f"(افتراض revenue_coefficient = 0.00) [{sim_rec.evidence_id}]."
+                )
+            else:
+                det_answer = (
+                    f"Simulated adjustment for {sim_cat_name} during {period.start_date}..{period.end_date} ({ccy}): "
+                    f"direct impact is {sav} {ccy}, resulting in projected profit of {proj} {ccy} "
+                    f"(assuming revenue_coefficient = 0.00) [{sim_rec.evidence_id}]."
+                )
         elif sim_target_cat is None:
             avail_names = [
                 str(item["name"])
                 for item in (exp_rec.output_payload.get("by_category") or [])
                 if isinstance(item, dict) and item.get("name")
             ][:6]
-            cats_hint = f" الفئات المتاحة: {', '.join(avail_names)}." if avail_names else ""
-            det_answer = (
-                f"صافي الربح الحالي للفترة {period.start_date}..{period.end_date} ({ccy}) هو {prof} {ccy} [{ov_rec.evidence_id}]. "
-                f"يرجى تحديد فئة المصروفات المستهدفة لتشغيل محاكاة دقيقة دون افتراض فئة تلقائيًا.{cats_hint}"
-            )
+            if lang == "ar":
+                cats_hint = f" الفئات المتاحة: {', '.join(avail_names)}." if avail_names else ""
+                det_answer = (
+                    f"صافي الربح الحالي للفترة {period.start_date}..{period.end_date} ({ccy}) هو {prof} {ccy} [{ov_rec.evidence_id}]. "
+                    f"يرجى تحديد فئة المصروفات المستهدفة لتشغيل محاكاة دقيقة دون افتراض فئة تلقائيًا.{cats_hint}"
+                )
+            else:
+                cats_hint = f" Available categories: {', '.join(avail_names)}." if avail_names else ""
+                det_answer = (
+                    f"Current net profit for {period.start_date}..{period.end_date} ({ccy}) is {prof} {ccy} [{ov_rec.evidence_id}]. "
+                    f"Please specify a target expense category to run an exact simulation without assuming a default.{cats_hint}"
+                )
         else:
-            det_answer = f"صافي الربح الحالي للفترة {period.start_date}..{period.end_date} ({ccy}) هو {prof} {ccy} [{ov_rec.evidence_id}]."
+            if lang == "ar":
+                det_answer = f"صافي الربح الحالي للفترة {period.start_date}..{period.end_date} ({ccy}) هو {prof} {ccy} [{ov_rec.evidence_id}]."
+            else:
+                det_answer = f"Current net profit for {period.start_date}..{period.end_date} ({ccy}) is {prof} {ccy} [{ov_rec.evidence_id}]."
 
     final_answer = det_answer
     final_ev_ids = ev_ids
@@ -317,15 +371,21 @@ def answer_chat(
     try:
         cfg = local_ai.get_effective_config(db, ctx.company.id)
         if cfg.enabled:
+            answer_schema_hint = (
+                "Concise Arabic answer citing only verified numbers"
+                if lang == "ar"
+                else "Concise English answer citing only verified numbers"
+            )
             prompt = json.dumps(
                 {
                     "question": wrap_untrusted_text(question, max_len=200),
                     "question_type": q_type,
                     "currency": ccy,
+                    "language": lang,
                     "period": {"start_date": str(period.start_date), "end_date": str(period.end_date)},
                     "evidence": json.loads(build_compact_evidence_digest(tool_calls, max_chars=1500)),
                     "required_json_schema": {
-                        "answer": "Concise Arabic answer citing only verified numbers",
+                        "answer": answer_schema_hint,
                         "evidence_ids": ev_ids,
                         "abstain": False,
                         "missing": [],
@@ -337,14 +397,19 @@ def answer_chat(
                 ai_service=local_ai,
                 db=db,
                 company_id=ctx.company.id,
-                system_prompt=SHARED_SYSTEM_PROMPT,
+                system_prompt=build_system_prompt(lang),
                 user_prompt=prompt,
                 response_model=_LLMChatOutput,
                 timeout_seconds=settings.cfo_agent_llm_call_timeout_seconds,
             )
             if parsed.abstain:
+                llm_abstain_msg = (
+                    "لا توجد بيانات كافية للإجابة على هذا السؤال."
+                    if lang == "ar"
+                    else "Insufficient financial data to answer this question."
+                )
                 return ChatResponse(
-                    answer="لا توجد بيانات كافية للإجابة على هذا السؤال.",
+                    answer=llm_abstain_msg,
                     question_type=q_type,
                     evidence_ids=[],
                     evidence=[],

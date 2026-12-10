@@ -63,6 +63,7 @@ class Settings(BaseSettings):
     cfo_agent_llm_call_timeout_seconds: int = Field(default=30)
     cfo_agent_tool_output_max_chars: int = Field(default=12000)
     cfo_agent_demo_mode: bool = Field(default=False)
+    cfo_agent_default_language: str = Field(default="en")
 
     @property
     def cors_origin_list(self) -> List[str]:

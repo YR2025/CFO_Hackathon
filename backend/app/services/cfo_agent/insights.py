@@ -13,6 +13,7 @@ from app.services.cfo_agent.contracts import (
     ToolCallRecord,
     ToolRegistryProtocol,
 )
+from app.services.cfo_agent.language import LanguageCode, normalize_language, resolve_default_language
 from app.services.cfo_agent.planner import compute_previous_period
 from app.services.cfo_agent.runtime import resolve_tool_registry
 from app.services.cfo_agent.verifier import verify_text_against_evidence
@@ -37,6 +38,7 @@ def build_insights(
     period: PeriodWindow,
     currency: str = "EGP",
     *,
+    language: LanguageCode | None = None,
     tool_registry: ToolRegistryProtocol | None = None,
 ) -> list[Finding]:
     """
@@ -46,6 +48,11 @@ def build_insights(
     3. Revenue vs expense trajectory relationship (from `compare_periods` + `get_executive_overview`).
     """
     ccy = (currency or getattr(ctx.company, "base_currency", "EGP")).upper()
+    lang: LanguageCode = (
+        normalize_language(language, fallback=resolve_default_language())
+        if language is not None
+        else resolve_default_language()
+    )
     registry = resolve_tool_registry(tool_registry)
     prev = compute_previous_period(period)
 
@@ -107,17 +114,25 @@ def build_insights(
         negatives = [(lbl, val) for lbl, val in negatives if val is not None and val < 0]
         if negatives:
             top_lbl, top_val = min(negatives, key=lambda pair: pair[1])
-            detail = (
-                f"أكبر مساهم سلبي في تراجع الربح خلال {period.start_date}..{period.end_date} ({ccy}) "
-                f"هو {top_lbl} بأثر {_fmt(top_val)} {ccy}."
-            )
+            if lang == "ar":
+                title = f"أكبر مساهم سلبي: {top_lbl} ({ccy})"
+                detail = (
+                    f"أكبر مساهم سلبي في تراجع الربح خلال {period.start_date}..{period.end_date} ({ccy}) "
+                    f"هو {top_lbl} بأثر {_fmt(top_val)} {ccy}."
+                )
+            else:
+                title = f"Top Negative Profit Driver: {top_lbl} ({ccy})"
+                detail = (
+                    f"Largest negative profit contributor during {period.start_date}..{period.end_date} ({ccy}) "
+                    f"is {top_lbl} with an impact of {_fmt(top_val)} {ccy}."
+                )
             ok, _errs = verify_text_against_evidence(text=detail, evidence_ids=[wf.evidence_id], evidence_map=evidence_map)
             if ok:
                 insights.append(
                     Finding(
                         severity="high",
                         category=top_lbl,
-                        title=f"أكبر مساهم سلبي: {top_lbl} ({ccy})",
+                        title=title,
                         detail=detail,
                         currency=ccy,
                         period_start=period.start_date,
@@ -136,17 +151,25 @@ def build_insights(
         overruns = [o for o in overruns if o[1] is not None and o[1] > 0 and o[2] is not None and o[3] is not None]
         if overruns:
             cat, v_amt, act, bud = max(overruns, key=lambda o: o[1])
-            detail = (
-                f"أكبر انحراف عن الموازنة خلال {period.start_date}..{period.end_date} ({ccy}) "
-                f"في فئة {cat}: الفعلي {_fmt(act)} مقابل الموازنة {_fmt(bud)} (انحراف +{_fmt(v_amt)} {ccy})."
-            )
+            if lang == "ar":
+                title = f"أكبر انحراف عن الموازنة: {cat} ({ccy})"
+                detail = (
+                    f"أكبر انحراف عن الموازنة خلال {period.start_date}..{period.end_date} ({ccy}) "
+                    f"في فئة {cat}: الفعلي {_fmt(act)} مقابل الموازنة {_fmt(bud)} (انحراف +{_fmt(v_amt)} {ccy})."
+                )
+            else:
+                title = f"Largest Budget Overrun: {cat} ({ccy})"
+                detail = (
+                    f"Largest budget variance during {period.start_date}..{period.end_date} ({ccy}) "
+                    f"in {cat}: actual {_fmt(act)} vs budget {_fmt(bud)} (variance +{_fmt(v_amt)} {ccy})."
+                )
             ok, _errs = verify_text_against_evidence(text=detail, evidence_ids=[var.evidence_id], evidence_map=evidence_map)
             if ok:
                 insights.append(
                     Finding(
                         severity="high",
                         category=cat,
-                        title=f"أكبر انحراف عن الموازنة: {cat} ({ccy})",
+                        title=title,
                         detail=detail,
                         currency=ccy,
                         period_start=period.start_date,
@@ -160,10 +183,18 @@ def build_insights(
         r_delta = _dec(rev_cmp.output_payload.get("delta"))
         e_delta = _dec(exp_cmp.output_payload.get("delta"))
         if r_delta is not None and e_delta is not None:
-            detail = (
-                f"مقارنة {period.start_date}..{period.end_date} بالفترة السابقة ({ccy}): "
-                f"تغير الإيرادات {_fmt(r_delta)} مقابل تغير المصروفات {_fmt(e_delta)} {ccy}."
-            )
+            if lang == "ar":
+                title = f"علاقة الإيرادات بالمصروفات ({ccy})"
+                detail = (
+                    f"مقارنة {period.start_date}..{period.end_date} بالفترة السابقة ({ccy}): "
+                    f"تغير الإيرادات {_fmt(r_delta)} مقابل تغير المصروفات {_fmt(e_delta)} {ccy}."
+                )
+            else:
+                title = f"Revenue vs Expenses Trajectory ({ccy})"
+                detail = (
+                    f"Comparing {period.start_date}..{period.end_date} to the prior period ({ccy}): "
+                    f"revenue changed by {_fmt(r_delta)} vs expenses by {_fmt(e_delta)} {ccy}."
+                )
             eids = [rev_cmp.evidence_id, exp_cmp.evidence_id]
             ok, _errs = verify_text_against_evidence(text=detail, evidence_ids=eids, evidence_map=evidence_map)
             if ok:
@@ -171,7 +202,7 @@ def build_insights(
                     Finding(
                         severity="medium" if e_delta > r_delta else "info",
                         category="revenue_vs_expenses",
-                        title=f"علاقة الإيرادات بالمصروفات ({ccy})",
+                        title=title,
                         detail=detail,
                         currency=ccy,
                         period_start=period.start_date,
