@@ -1,0 +1,3 @@
+source_row_id,transaction_date,type,description,amount,currency,category,department,customer,vendor,status,payment_status,outstanding_amount,operating_classification,reference_number
+DELTA-USD-0001,2026-12-10,revenue,Export advisory contract USD,50000.00,USD,Export Services,Sales,Global Export Client,,posted,paid,0.00,operating,INV-USD-2026-12-01
+DELTA-USD-0002,2026-12-15,expense,Cloud hosting USD invoice,12000.00,USD,IT,IT,,International Cloud Vendor,posted,paid,0.00,operating,EXP-USD-2026-12-01

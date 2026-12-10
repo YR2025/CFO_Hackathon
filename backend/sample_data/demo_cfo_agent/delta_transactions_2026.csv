@@ -1,0 +1,169 @@
+source_row_id,transaction_date,type,description,amount,currency,category,department,customer,vendor,status,payment_status,outstanding_amount,operating_classification,reference_number
+DELTA-TX-0001,2026-01-05,revenue,Monthly product & service billing - 2026-01 batch 1,444500.00,EGP,Product Sales,Sales,Al-Ahram Retail Group,,posted,paid,0.00,operating,INV-2026-01-01
+DELTA-TX-0002,2026-01-13,revenue,Monthly product & service billing - 2026-01 batch 2,248000.00,EGP,Product Sales,Sales,Delta Wholesale Corp,,posted,paid,0.00,operating,INV-2026-01-02
+DELTA-TX-0003,2026-01-21,revenue,Monthly product & service billing - 2026-01 batch 3,327500.00,EGP,Advisory Services,Sales,Suez Commercial Partners,,posted,paid,0.00,operating,INV-2026-01-03
+DELTA-TX-0004,2026-01-07,expense,Marketing monthly operating expenditure - 2026-01 (Nile Digital Media),36500.00,EGP,Marketing,Marketing,,Nile Digital Media,posted,paid,0.00,operating,EXP-MAR-2026-01-01
+DELTA-TX-0005,2026-01-14,expense,Marketing monthly operating expenditure - 2026-01 (Cairo Growth Partners),56000.00,EGP,Marketing,Marketing,,Cairo Growth Partners,posted,paid,0.00,operating,EXP-MAR-2026-01-02
+DELTA-TX-0006,2026-01-21,expense,Marketing monthly operating expenditure - 2026-01 (Delta Events Agency),53500.00,EGP,Marketing,Marketing,,Delta Events Agency,posted,paid,0.00,operating,EXP-MAR-2026-01-03
+DELTA-TX-0007,2026-01-07,expense,Operations monthly operating expenditure - 2026-01 (Red Sea Logistics),129500.00,EGP,Operations,Operations,,Red Sea Logistics,posted,paid,0.00,operating,EXP-OPE-2026-01-01
+DELTA-TX-0008,2026-01-14,expense,Operations monthly operating expenditure - 2026-01 (Giza Industrial Supply),66000.00,EGP,Operations,Operations,,Giza Industrial Supply,posted,paid,0.00,operating,EXP-OPE-2026-01-02
+DELTA-TX-0009,2026-01-21,expense,Operations monthly operating expenditure - 2026-01 (Metro Facility Ops),92500.00,EGP,Operations,Operations,,Metro Facility Ops,posted,paid,0.00,operating,EXP-OPE-2026-01-03
+DELTA-TX-0010,2026-01-07,expense,IT monthly operating expenditure - 2026-01 (CloudGrid Egypt),24500.00,EGP,IT,IT,,CloudGrid Egypt,posted,paid,0.00,operating,EXP-IT-2026-01-01
+DELTA-TX-0011,2026-01-14,expense,IT monthly operating expenditure - 2026-01 (Alexandria Systems Co),30500.00,EGP,IT,IT,,Alexandria Systems Co,posted,paid,0.00,operating,EXP-IT-2026-01-02
+DELTA-TX-0012,2026-01-07,expense,Admin monthly operating expenditure - 2026-01 (Heliopolis Office Services),29500.00,EGP,Admin,Admin,,Heliopolis Office Services,posted,paid,0.00,operating,EXP-ADM-2026-01-01
+DELTA-TX-0013,2026-01-14,expense,Admin monthly operating expenditure - 2026-01 (Nile Legal Advisory),18500.00,EGP,Admin,Admin,,Nile Legal Advisory,posted,paid,0.00,operating,EXP-ADM-2026-01-02
+DELTA-TX-0014,2026-01-07,expense,Salaries monthly operating expenditure - 2026-01 (Delta Payroll Services),245000.00,EGP,Salaries,Salaries,,Delta Payroll Services,posted,paid,0.00,operating,EXP-SAL-2026-01-01
+DELTA-TX-0015,2026-02-05,revenue,Monthly product & service billing - 2026-02 batch 1,269500.00,EGP,Product Sales,Sales,Al-Ahram Retail Group,,posted,paid,0.00,operating,INV-2026-02-01
+DELTA-TX-0016,2026-02-13,revenue,Monthly product & service billing - 2026-02 batch 2,397500.00,EGP,Product Sales,Sales,Delta Wholesale Corp,,posted,paid,0.00,operating,INV-2026-02-02
+DELTA-TX-0017,2026-02-21,revenue,Monthly product & service billing - 2026-02 batch 3,368000.00,EGP,Advisory Services,Sales,Suez Commercial Partners,,posted,paid,0.00,operating,INV-2026-02-03
+DELTA-TX-0018,2026-02-07,expense,Marketing monthly operating expenditure - 2026-02 (Nile Digital Media),37000.00,EGP,Marketing,Marketing,,Nile Digital Media,posted,paid,0.00,operating,EXP-MAR-2026-02-01
+DELTA-TX-0019,2026-02-14,expense,Marketing monthly operating expenditure - 2026-02 (Cairo Growth Partners),51000.00,EGP,Marketing,Marketing,,Cairo Growth Partners,posted,paid,0.00,operating,EXP-MAR-2026-02-02
+DELTA-TX-0020,2026-02-21,expense,Marketing monthly operating expenditure - 2026-02 (Delta Events Agency),60000.00,EGP,Marketing,Marketing,,Delta Events Agency,posted,paid,0.00,operating,EXP-MAR-2026-02-03
+DELTA-TX-0021,2026-02-07,expense,Operations monthly operating expenditure - 2026-02 (Red Sea Logistics),58500.00,EGP,Operations,Operations,,Red Sea Logistics,posted,paid,0.00,operating,EXP-OPE-2026-02-01
+DELTA-TX-0022,2026-02-14,expense,Operations monthly operating expenditure - 2026-02 (Giza Industrial Supply),120000.00,EGP,Operations,Operations,,Giza Industrial Supply,posted,paid,0.00,operating,EXP-OPE-2026-02-02
+DELTA-TX-0023,2026-02-21,expense,Operations monthly operating expenditure - 2026-02 (Metro Facility Ops),111500.00,EGP,Operations,Operations,,Metro Facility Ops,posted,paid,0.00,operating,EXP-OPE-2026-02-03
+DELTA-TX-0024,2026-02-07,expense,IT monthly operating expenditure - 2026-02 (CloudGrid Egypt),30500.00,EGP,IT,IT,,CloudGrid Egypt,posted,paid,0.00,operating,EXP-IT-2026-02-01
+DELTA-TX-0025,2026-02-14,expense,IT monthly operating expenditure - 2026-02 (Alexandria Systems Co),25500.00,EGP,IT,IT,,Alexandria Systems Co,posted,paid,0.00,operating,EXP-IT-2026-02-02
+DELTA-TX-0026,2026-02-07,expense,Admin monthly operating expenditure - 2026-02 (Heliopolis Office Services),30000.00,EGP,Admin,Admin,,Heliopolis Office Services,posted,paid,0.00,operating,EXP-ADM-2026-02-01
+DELTA-TX-0027,2026-02-14,expense,Admin monthly operating expenditure - 2026-02 (Nile Legal Advisory),19000.00,EGP,Admin,Admin,,Nile Legal Advisory,posted,paid,0.00,operating,EXP-ADM-2026-02-02
+DELTA-TX-0028,2026-02-07,expense,Salaries monthly operating expenditure - 2026-02 (Delta Payroll Services),246000.00,EGP,Salaries,Salaries,,Delta Payroll Services,posted,paid,0.00,operating,EXP-SAL-2026-02-01
+DELTA-TX-0029,2026-03-05,revenue,Monthly product & service billing - 2026-03 batch 1,270500.00,EGP,Product Sales,Sales,Al-Ahram Retail Group,,posted,paid,0.00,operating,INV-2026-03-01
+DELTA-TX-0030,2026-03-13,revenue,Monthly product & service billing - 2026-03 batch 2,272000.00,EGP,Product Sales,Sales,Delta Wholesale Corp,,posted,paid,0.00,operating,INV-2026-03-02
+DELTA-TX-0031,2026-03-21,revenue,Monthly product & service billing - 2026-03 batch 3,512500.00,EGP,Advisory Services,Sales,Suez Commercial Partners,,posted,paid,0.00,operating,INV-2026-03-03
+DELTA-TX-0032,2026-03-07,expense,Marketing monthly operating expenditure - 2026-03 (Nile Digital Media),46000.00,EGP,Marketing,Marketing,,Nile Digital Media,posted,paid,0.00,operating,EXP-MAR-2026-03-01
+DELTA-TX-0033,2026-03-14,expense,Marketing monthly operating expenditure - 2026-03 (Cairo Growth Partners),53000.00,EGP,Marketing,Marketing,,Cairo Growth Partners,posted,paid,0.00,operating,EXP-MAR-2026-03-02
+DELTA-TX-0034,2026-03-21,expense,Marketing monthly operating expenditure - 2026-03 (Delta Events Agency),51000.00,EGP,Marketing,Marketing,,Delta Events Agency,posted,paid,0.00,operating,EXP-MAR-2026-03-03
+DELTA-TX-0035,2026-03-07,expense,Operations monthly operating expenditure - 2026-03 (Red Sea Logistics),91000.00,EGP,Operations,Operations,,Red Sea Logistics,posted,paid,0.00,operating,EXP-OPE-2026-03-01
+DELTA-TX-0036,2026-03-14,expense,Operations monthly operating expenditure - 2026-03 (Giza Industrial Supply),121500.00,EGP,Operations,Operations,,Giza Industrial Supply,posted,paid,0.00,operating,EXP-OPE-2026-03-02
+DELTA-TX-0037,2026-03-21,expense,Operations monthly operating expenditure - 2026-03 (Metro Facility Ops),79500.00,EGP,Operations,Operations,,Metro Facility Ops,posted,paid,0.00,operating,EXP-OPE-2026-03-03
+DELTA-TX-0038,2026-03-07,expense,IT monthly operating expenditure - 2026-03 (CloudGrid Egypt),25500.00,EGP,IT,IT,,CloudGrid Egypt,posted,paid,0.00,operating,EXP-IT-2026-03-01
+DELTA-TX-0039,2026-03-14,expense,IT monthly operating expenditure - 2026-03 (Alexandria Systems Co),30500.00,EGP,IT,IT,,Alexandria Systems Co,posted,paid,0.00,operating,EXP-IT-2026-03-02
+DELTA-TX-0040,2026-03-07,expense,Admin monthly operating expenditure - 2026-03 (Heliopolis Office Services),22500.00,EGP,Admin,Admin,,Heliopolis Office Services,posted,paid,0.00,operating,EXP-ADM-2026-03-01
+DELTA-TX-0041,2026-03-14,expense,Admin monthly operating expenditure - 2026-03 (Nile Legal Advisory),26500.00,EGP,Admin,Admin,,Nile Legal Advisory,posted,paid,0.00,operating,EXP-ADM-2026-03-02
+DELTA-TX-0042,2026-03-07,expense,Salaries monthly operating expenditure - 2026-03 (Delta Payroll Services),247000.00,EGP,Salaries,Salaries,,Delta Payroll Services,posted,paid,0.00,operating,EXP-SAL-2026-03-01
+DELTA-TX-0043,2026-04-05,revenue,Monthly product & service billing - 2026-04 batch 1,397000.00,EGP,Product Sales,Sales,Al-Ahram Retail Group,,posted,paid,0.00,operating,INV-2026-04-01
+DELTA-TX-0044,2026-04-13,revenue,Monthly product & service billing - 2026-04 batch 2,435000.00,EGP,Product Sales,Sales,Delta Wholesale Corp,,posted,paid,0.00,operating,INV-2026-04-02
+DELTA-TX-0045,2026-04-21,revenue,Monthly product & service billing - 2026-04 batch 3,238000.00,EGP,Advisory Services,Sales,Suez Commercial Partners,,posted,paid,0.00,operating,INV-2026-04-03
+DELTA-TX-0046,2026-04-07,expense,Marketing monthly operating expenditure - 2026-04 (Nile Digital Media),51000.00,EGP,Marketing,Marketing,,Nile Digital Media,posted,paid,0.00,operating,EXP-MAR-2026-04-01
+DELTA-TX-0047,2026-04-14,expense,Marketing monthly operating expenditure - 2026-04 (Cairo Growth Partners),54500.00,EGP,Marketing,Marketing,,Cairo Growth Partners,posted,paid,0.00,operating,EXP-MAR-2026-04-02
+DELTA-TX-0048,2026-04-21,expense,Marketing monthly operating expenditure - 2026-04 (Delta Events Agency),43500.00,EGP,Marketing,Marketing,,Delta Events Agency,posted,paid,0.00,operating,EXP-MAR-2026-04-03
+DELTA-TX-0049,2026-04-07,expense,Operations monthly operating expenditure - 2026-04 (Red Sea Logistics),101500.00,EGP,Operations,Operations,,Red Sea Logistics,posted,paid,0.00,operating,EXP-OPE-2026-04-01
+DELTA-TX-0050,2026-04-14,expense,Operations monthly operating expenditure - 2026-04 (Giza Industrial Supply),87500.00,EGP,Operations,Operations,,Giza Industrial Supply,posted,paid,0.00,operating,EXP-OPE-2026-04-02
+DELTA-TX-0051,2026-04-21,expense,Operations monthly operating expenditure - 2026-04 (Metro Facility Ops),106000.00,EGP,Operations,Operations,,Metro Facility Ops,posted,paid,0.00,operating,EXP-OPE-2026-04-03
+DELTA-TX-0052,2026-04-07,expense,IT monthly operating expenditure - 2026-04 (CloudGrid Egypt),31500.00,EGP,IT,IT,,CloudGrid Egypt,posted,paid,0.00,operating,EXP-IT-2026-04-01
+DELTA-TX-0053,2026-04-14,expense,IT monthly operating expenditure - 2026-04 (Alexandria Systems Co),25500.00,EGP,IT,IT,,Alexandria Systems Co,posted,paid,0.00,operating,EXP-IT-2026-04-02
+DELTA-TX-0054,2026-04-07,expense,Admin monthly operating expenditure - 2026-04 (Heliopolis Office Services),27000.00,EGP,Admin,Admin,,Heliopolis Office Services,posted,paid,0.00,operating,EXP-ADM-2026-04-01
+DELTA-TX-0055,2026-04-14,expense,Admin monthly operating expenditure - 2026-04 (Nile Legal Advisory),23000.00,EGP,Admin,Admin,,Nile Legal Advisory,posted,paid,0.00,operating,EXP-ADM-2026-04-02
+DELTA-TX-0056,2026-04-07,expense,Salaries monthly operating expenditure - 2026-04 (Delta Payroll Services),248000.00,EGP,Salaries,Salaries,,Delta Payroll Services,posted,paid,0.00,operating,EXP-SAL-2026-04-01
+DELTA-TX-0057,2026-05-05,revenue,Monthly product & service billing - 2026-05 batch 1,270000.00,EGP,Product Sales,Sales,Al-Ahram Retail Group,,posted,paid,0.00,operating,INV-2026-05-01
+DELTA-TX-0058,2026-05-13,revenue,Monthly product & service billing - 2026-05 batch 2,447500.00,EGP,Product Sales,Sales,Delta Wholesale Corp,,posted,paid,0.00,operating,INV-2026-05-02
+DELTA-TX-0059,2026-05-21,revenue,Monthly product & service billing - 2026-05 batch 3,370500.00,EGP,Advisory Services,Sales,Suez Commercial Partners,,posted,paid,0.00,operating,INV-2026-05-03
+DELTA-TX-0060,2026-05-07,expense,Marketing monthly operating expenditure - 2026-05 (Nile Digital Media),55000.00,EGP,Marketing,Marketing,,Nile Digital Media,posted,paid,0.00,operating,EXP-MAR-2026-05-01
+DELTA-TX-0061,2026-05-14,expense,Marketing monthly operating expenditure - 2026-05 (Cairo Growth Partners),37000.00,EGP,Marketing,Marketing,,Cairo Growth Partners,posted,paid,0.00,operating,EXP-MAR-2026-05-02
+DELTA-TX-0062,2026-05-21,expense,Marketing monthly operating expenditure - 2026-05 (Delta Events Agency),60000.00,EGP,Marketing,Marketing,,Delta Events Agency,posted,paid,0.00,operating,EXP-MAR-2026-05-03
+DELTA-TX-0063,2026-05-07,expense,Operations monthly operating expenditure - 2026-05 (Red Sea Logistics),71500.00,EGP,Operations,Operations,,Red Sea Logistics,posted,paid,0.00,operating,EXP-OPE-2026-05-01
+DELTA-TX-0064,2026-05-14,expense,Operations monthly operating expenditure - 2026-05 (Giza Industrial Supply),88500.00,EGP,Operations,Operations,,Giza Industrial Supply,posted,paid,0.00,operating,EXP-OPE-2026-05-02
+DELTA-TX-0065,2026-05-21,expense,Operations monthly operating expenditure - 2026-05 (Metro Facility Ops),136000.00,EGP,Operations,Operations,,Metro Facility Ops,posted,paid,0.00,operating,EXP-OPE-2026-05-03
+DELTA-TX-0066,2026-05-07,expense,IT monthly operating expenditure - 2026-05 (CloudGrid Egypt),29500.00,EGP,IT,IT,,CloudGrid Egypt,posted,paid,0.00,operating,EXP-IT-2026-05-01
+DELTA-TX-0067,2026-05-14,expense,IT monthly operating expenditure - 2026-05 (Alexandria Systems Co),27500.00,EGP,IT,IT,,Alexandria Systems Co,posted,paid,0.00,operating,EXP-IT-2026-05-02
+DELTA-TX-0068,2026-05-07,expense,Admin monthly operating expenditure - 2026-05 (Heliopolis Office Services),23000.00,EGP,Admin,Admin,,Heliopolis Office Services,posted,paid,0.00,operating,EXP-ADM-2026-05-01
+DELTA-TX-0069,2026-05-14,expense,Admin monthly operating expenditure - 2026-05 (Nile Legal Advisory),26000.00,EGP,Admin,Admin,,Nile Legal Advisory,posted,paid,0.00,operating,EXP-ADM-2026-05-02
+DELTA-TX-0070,2026-05-07,expense,Salaries monthly operating expenditure - 2026-05 (Delta Payroll Services),249000.00,EGP,Salaries,Salaries,,Delta Payroll Services,posted,paid,0.00,operating,EXP-SAL-2026-05-01
+DELTA-TX-0071,2026-06-05,revenue,Monthly product & service billing - 2026-06 batch 1,511500.00,EGP,Product Sales,Sales,Al-Ahram Retail Group,,posted,paid,0.00,operating,INV-2026-06-01
+DELTA-TX-0072,2026-06-13,revenue,Monthly product & service billing - 2026-06 batch 2,328000.00,EGP,Product Sales,Sales,Delta Wholesale Corp,,posted,paid,0.00,operating,INV-2026-06-02
+DELTA-TX-0073,2026-06-21,revenue,Monthly product & service billing - 2026-06 batch 3,262500.00,EGP,Advisory Services,Sales,Suez Commercial Partners,,posted,paid,0.00,operating,INV-2026-06-03
+DELTA-TX-0074,2026-06-07,expense,Marketing monthly operating expenditure - 2026-06 (Nile Digital Media),53000.00,EGP,Marketing,Marketing,,Nile Digital Media,posted,paid,0.00,operating,EXP-MAR-2026-06-01
+DELTA-TX-0075,2026-06-14,expense,Marketing monthly operating expenditure - 2026-06 (Cairo Growth Partners),50500.00,EGP,Marketing,Marketing,,Cairo Growth Partners,posted,paid,0.00,operating,EXP-MAR-2026-06-02
+DELTA-TX-0076,2026-06-21,expense,Marketing monthly operating expenditure - 2026-06 (Delta Events Agency),47500.00,EGP,Marketing,Marketing,,Delta Events Agency,posted,paid,0.00,operating,EXP-MAR-2026-06-03
+DELTA-TX-0077,2026-06-07,expense,Operations monthly operating expenditure - 2026-06 (Red Sea Logistics),115000.00,EGP,Operations,Operations,,Red Sea Logistics,posted,paid,0.00,operating,EXP-OPE-2026-06-01
+DELTA-TX-0078,2026-06-14,expense,Operations monthly operating expenditure - 2026-06 (Giza Industrial Supply),110500.00,EGP,Operations,Operations,,Giza Industrial Supply,posted,paid,0.00,operating,EXP-OPE-2026-06-02
+DELTA-TX-0079,2026-06-21,expense,Operations monthly operating expenditure - 2026-06 (Metro Facility Ops),72500.00,EGP,Operations,Operations,,Metro Facility Ops,posted,paid,0.00,operating,EXP-OPE-2026-06-03
+DELTA-TX-0080,2026-06-07,expense,IT monthly operating expenditure - 2026-06 (CloudGrid Egypt),32000.00,EGP,IT,IT,,CloudGrid Egypt,posted,paid,0.00,operating,EXP-IT-2026-06-01
+DELTA-TX-0081,2026-06-14,expense,IT monthly operating expenditure - 2026-06 (Alexandria Systems Co),26000.00,EGP,IT,IT,,Alexandria Systems Co,posted,paid,0.00,operating,EXP-IT-2026-06-02
+DELTA-TX-0082,2026-06-07,expense,Admin monthly operating expenditure - 2026-06 (Heliopolis Office Services),29000.00,EGP,Admin,Admin,,Heliopolis Office Services,posted,paid,0.00,operating,EXP-ADM-2026-06-01
+DELTA-TX-0083,2026-06-14,expense,Admin monthly operating expenditure - 2026-06 (Nile Legal Advisory),21000.00,EGP,Admin,Admin,,Nile Legal Advisory,posted,paid,0.00,operating,EXP-ADM-2026-06-02
+DELTA-TX-0084,2026-06-07,expense,Salaries monthly operating expenditure - 2026-06 (Delta Payroll Services),250000.00,EGP,Salaries,Salaries,,Delta Payroll Services,posted,paid,0.00,operating,EXP-SAL-2026-06-01
+DELTA-TX-0085,2026-07-05,revenue,Monthly product & service billing - 2026-07 batch 1,341500.00,EGP,Product Sales,Sales,Al-Ahram Retail Group,,posted,paid,0.00,operating,INV-2026-07-01
+DELTA-TX-0086,2026-07-13,revenue,Monthly product & service billing - 2026-07 batch 2,335500.00,EGP,Product Sales,Sales,Delta Wholesale Corp,,posted,paid,0.00,operating,INV-2026-07-02
+DELTA-TX-0087,2026-07-21,revenue,Monthly product & service billing - 2026-07 batch 3,441000.00,EGP,Advisory Services,Sales,Suez Commercial Partners,,posted,paid,0.00,operating,INV-2026-07-03
+DELTA-TX-0088,2026-07-07,expense,Marketing monthly operating expenditure - 2026-07 (Nile Digital Media),39000.00,EGP,Marketing,Marketing,,Nile Digital Media,posted,paid,0.00,operating,EXP-MAR-2026-07-01
+DELTA-TX-0089,2026-07-14,expense,Marketing monthly operating expenditure - 2026-07 (Cairo Growth Partners),51500.00,EGP,Marketing,Marketing,,Cairo Growth Partners,posted,paid,0.00,operating,EXP-MAR-2026-07-02
+DELTA-TX-0090,2026-07-21,expense,Marketing monthly operating expenditure - 2026-07 (Delta Events Agency),63500.00,EGP,Marketing,Marketing,,Delta Events Agency,posted,paid,0.00,operating,EXP-MAR-2026-07-03
+DELTA-TX-0091,2026-07-07,expense,Operations monthly operating expenditure - 2026-07 (Red Sea Logistics),89000.00,EGP,Operations,Operations,,Red Sea Logistics,posted,paid,0.00,operating,EXP-OPE-2026-07-01
+DELTA-TX-0092,2026-07-14,expense,Operations monthly operating expenditure - 2026-07 (Giza Industrial Supply),75000.00,EGP,Operations,Operations,,Giza Industrial Supply,posted,paid,0.00,operating,EXP-OPE-2026-07-02
+DELTA-TX-0093,2026-07-21,expense,Operations monthly operating expenditure - 2026-07 (Metro Facility Ops),135000.00,EGP,Operations,Operations,,Metro Facility Ops,posted,paid,0.00,operating,EXP-OPE-2026-07-03
+DELTA-TX-0094,2026-07-07,expense,IT monthly operating expenditure - 2026-07 (CloudGrid Egypt),35000.00,EGP,IT,IT,,CloudGrid Egypt,posted,paid,0.00,operating,EXP-IT-2026-07-01
+DELTA-TX-0095,2026-07-14,expense,IT monthly operating expenditure - 2026-07 (Alexandria Systems Co),23000.00,EGP,IT,IT,,Alexandria Systems Co,posted,paid,0.00,operating,EXP-IT-2026-07-02
+DELTA-TX-0096,2026-07-07,expense,Admin monthly operating expenditure - 2026-07 (Heliopolis Office Services),24000.00,EGP,Admin,Admin,,Heliopolis Office Services,posted,paid,0.00,operating,EXP-ADM-2026-07-01
+DELTA-TX-0097,2026-07-14,expense,Admin monthly operating expenditure - 2026-07 (Nile Legal Advisory),26000.00,EGP,Admin,Admin,,Nile Legal Advisory,posted,paid,0.00,operating,EXP-ADM-2026-07-02
+DELTA-TX-0098,2026-07-07,expense,Salaries monthly operating expenditure - 2026-07 (Delta Payroll Services),250000.00,EGP,Salaries,Salaries,,Delta Payroll Services,posted,paid,0.00,operating,EXP-SAL-2026-07-01
+DELTA-TX-0099,2026-08-05,revenue,Monthly product & service billing - 2026-08 batch 1,380500.00,EGP,Product Sales,Sales,Al-Ahram Retail Group,,posted,paid,0.00,operating,INV-2026-08-01
+DELTA-TX-0100,2026-08-13,revenue,Monthly product & service billing - 2026-08 batch 2,426000.00,EGP,Product Sales,Sales,Delta Wholesale Corp,,posted,paid,0.00,operating,INV-2026-08-02
+DELTA-TX-0101,2026-08-21,revenue,Monthly product & service billing - 2026-08 batch 3,323500.00,EGP,Advisory Services,Sales,Suez Commercial Partners,,posted,paid,0.00,operating,INV-2026-08-03
+DELTA-TX-0102,2026-08-07,expense,Marketing monthly operating expenditure - 2026-08 (Nile Digital Media),33500.00,EGP,Marketing,Marketing,,Nile Digital Media,posted,paid,0.00,operating,EXP-MAR-2026-08-01
+DELTA-TX-0103,2026-08-14,expense,Marketing monthly operating expenditure - 2026-08 (Cairo Growth Partners),46500.00,EGP,Marketing,Marketing,,Cairo Growth Partners,posted,paid,0.00,operating,EXP-MAR-2026-08-02
+DELTA-TX-0104,2026-08-21,expense,Marketing monthly operating expenditure - 2026-08 (Delta Events Agency),72000.00,EGP,Marketing,Marketing,,Delta Events Agency,posted,paid,0.00,operating,EXP-MAR-2026-08-03
+DELTA-TX-0105,2026-08-07,expense,Operations monthly operating expenditure - 2026-08 (Red Sea Logistics),83000.00,EGP,Operations,Operations,,Red Sea Logistics,posted,paid,0.00,operating,EXP-OPE-2026-08-01
+DELTA-TX-0106,2026-08-14,expense,Operations monthly operating expenditure - 2026-08 (Giza Industrial Supply),112000.00,EGP,Operations,Operations,,Giza Industrial Supply,posted,paid,0.00,operating,EXP-OPE-2026-08-02
+DELTA-TX-0107,2026-08-21,expense,Operations monthly operating expenditure - 2026-08 (Metro Facility Ops),105000.00,EGP,Operations,Operations,,Metro Facility Ops,posted,paid,0.00,operating,EXP-OPE-2026-08-03
+DELTA-TX-0108,2026-08-07,expense,IT monthly operating expenditure - 2026-08 (CloudGrid Egypt),20000.00,EGP,IT,IT,,CloudGrid Egypt,posted,paid,0.00,operating,EXP-IT-2026-08-01
+DELTA-TX-0109,2026-08-14,expense,IT monthly operating expenditure - 2026-08 (Alexandria Systems Co),38000.00,EGP,IT,IT,,Alexandria Systems Co,posted,paid,0.00,operating,EXP-IT-2026-08-02
+DELTA-TX-0110,2026-08-07,expense,Admin monthly operating expenditure - 2026-08 (Heliopolis Office Services),27000.00,EGP,Admin,Admin,,Heliopolis Office Services,posted,paid,0.00,operating,EXP-ADM-2026-08-01
+DELTA-TX-0111,2026-08-14,expense,Admin monthly operating expenditure - 2026-08 (Nile Legal Advisory),24000.00,EGP,Admin,Admin,,Nile Legal Advisory,posted,paid,0.00,operating,EXP-ADM-2026-08-02
+DELTA-TX-0112,2026-08-07,expense,Salaries monthly operating expenditure - 2026-08 (Delta Payroll Services),251000.00,EGP,Salaries,Salaries,,Delta Payroll Services,posted,paid,0.00,operating,EXP-SAL-2026-08-01
+DELTA-TX-0113,2026-09-05,revenue,Monthly product & service billing - 2026-09 batch 1,356000.00,EGP,Product Sales,Sales,Al-Ahram Retail Group,,posted,paid,0.00,operating,INV-2026-09-01
+DELTA-TX-0114,2026-09-13,revenue,Monthly product & service billing - 2026-09 batch 2,487000.00,EGP,Product Sales,Sales,Delta Wholesale Corp,,posted,paid,0.00,operating,INV-2026-09-02
+DELTA-TX-0115,2026-09-21,revenue,Monthly product & service billing - 2026-09 batch 3,302000.00,EGP,Advisory Services,Sales,Suez Commercial Partners,,posted,paid,0.00,operating,INV-2026-09-03
+DELTA-TX-0116,2026-09-07,expense,Marketing monthly operating expenditure - 2026-09 (Nile Digital Media),45000.00,EGP,Marketing,Marketing,,Nile Digital Media,posted,paid,0.00,operating,EXP-MAR-2026-09-01
+DELTA-TX-0117,2026-09-14,expense,Marketing monthly operating expenditure - 2026-09 (Cairo Growth Partners),45500.00,EGP,Marketing,Marketing,,Cairo Growth Partners,posted,paid,0.00,operating,EXP-MAR-2026-09-02
+DELTA-TX-0118,2026-09-21,expense,Marketing monthly operating expenditure - 2026-09 (Delta Events Agency),64500.00,EGP,Marketing,Marketing,,Delta Events Agency,posted,paid,0.00,operating,EXP-MAR-2026-09-03
+DELTA-TX-0119,2026-09-07,expense,Operations monthly operating expenditure - 2026-09 (Red Sea Logistics),126000.00,EGP,Operations,Operations,,Red Sea Logistics,posted,paid,0.00,operating,EXP-OPE-2026-09-01
+DELTA-TX-0120,2026-09-14,expense,Operations monthly operating expenditure - 2026-09 (Giza Industrial Supply),78500.00,EGP,Operations,Operations,,Giza Industrial Supply,posted,paid,0.00,operating,EXP-OPE-2026-09-02
+DELTA-TX-0121,2026-09-21,expense,Operations monthly operating expenditure - 2026-09 (Metro Facility Ops),96500.00,EGP,Operations,Operations,,Metro Facility Ops,posted,paid,0.00,operating,EXP-OPE-2026-09-03
+DELTA-TX-0122,2026-09-07,expense,IT monthly operating expenditure - 2026-09 (CloudGrid Egypt),21000.00,EGP,IT,IT,,CloudGrid Egypt,posted,paid,0.00,operating,EXP-IT-2026-09-01
+DELTA-TX-0123,2026-09-14,expense,IT monthly operating expenditure - 2026-09 (Alexandria Systems Co),38000.00,EGP,IT,IT,,Alexandria Systems Co,posted,paid,0.00,operating,EXP-IT-2026-09-02
+DELTA-TX-0124,2026-09-07,expense,Admin monthly operating expenditure - 2026-09 (Heliopolis Office Services),30500.00,EGP,Admin,Admin,,Heliopolis Office Services,posted,paid,0.00,operating,EXP-ADM-2026-09-01
+DELTA-TX-0125,2026-09-14,expense,Admin monthly operating expenditure - 2026-09 (Nile Legal Advisory),19500.00,EGP,Admin,Admin,,Nile Legal Advisory,posted,paid,0.00,operating,EXP-ADM-2026-09-02
+DELTA-TX-0126,2026-09-07,expense,Salaries monthly operating expenditure - 2026-09 (Delta Payroll Services),251000.00,EGP,Salaries,Salaries,,Delta Payroll Services,posted,paid,0.00,operating,EXP-SAL-2026-09-01
+DELTA-TX-0127,2026-10-05,revenue,Monthly product & service billing - 2026-10 batch 1,440500.00,EGP,Product Sales,Sales,Al-Ahram Retail Group,,posted,paid,0.00,operating,INV-2026-10-01
+DELTA-TX-0128,2026-10-13,revenue,Monthly product & service billing - 2026-10 batch 2,431000.00,EGP,Product Sales,Sales,Delta Wholesale Corp,,posted,paid,0.00,operating,INV-2026-10-02
+DELTA-TX-0129,2026-10-21,revenue,Monthly product & service billing - 2026-10 batch 3,286500.00,EGP,Advisory Services,Sales,Suez Commercial Partners,,posted,paid,0.00,operating,INV-2026-10-03
+DELTA-TX-0130,2026-10-07,expense,Marketing monthly operating expenditure - 2026-10 (Nile Digital Media),52500.00,EGP,Marketing,Marketing,,Nile Digital Media,posted,paid,0.00,operating,EXP-MAR-2026-10-01
+DELTA-TX-0131,2026-10-14,expense,Marketing monthly operating expenditure - 2026-10 (Cairo Growth Partners),45000.00,EGP,Marketing,Marketing,,Cairo Growth Partners,posted,paid,0.00,operating,EXP-MAR-2026-10-02
+DELTA-TX-0132,2026-10-21,expense,Marketing monthly operating expenditure - 2026-10 (Delta Events Agency),53500.00,EGP,Marketing,Marketing,,Delta Events Agency,posted,paid,0.00,operating,EXP-MAR-2026-10-03
+DELTA-TX-0133,2026-10-07,expense,Operations monthly operating expenditure - 2026-10 (Red Sea Logistics),124500.00,EGP,Operations,Operations,,Red Sea Logistics,posted,paid,0.00,operating,EXP-OPE-2026-10-01
+DELTA-TX-0134,2026-10-14,expense,Operations monthly operating expenditure - 2026-10 (Giza Industrial Supply),73000.00,EGP,Operations,Operations,,Giza Industrial Supply,posted,paid,0.00,operating,EXP-OPE-2026-10-02
+DELTA-TX-0135,2026-10-21,expense,Operations monthly operating expenditure - 2026-10 (Metro Facility Ops),104500.00,EGP,Operations,Operations,,Metro Facility Ops,posted,paid,0.00,operating,EXP-OPE-2026-10-03
+DELTA-TX-0136,2026-10-07,expense,IT monthly operating expenditure - 2026-10 (CloudGrid Egypt),18500.00,EGP,IT,IT,,CloudGrid Egypt,posted,paid,0.00,operating,EXP-IT-2026-10-01
+DELTA-TX-0137,2026-10-14,expense,IT monthly operating expenditure - 2026-10 (Alexandria Systems Co),40500.00,EGP,IT,IT,,Alexandria Systems Co,posted,paid,0.00,operating,EXP-IT-2026-10-02
+DELTA-TX-0138,2026-10-07,expense,Admin monthly operating expenditure - 2026-10 (Heliopolis Office Services),25500.00,EGP,Admin,Admin,,Heliopolis Office Services,posted,paid,0.00,operating,EXP-ADM-2026-10-01
+DELTA-TX-0139,2026-10-14,expense,Admin monthly operating expenditure - 2026-10 (Nile Legal Advisory),24500.00,EGP,Admin,Admin,,Nile Legal Advisory,posted,paid,0.00,operating,EXP-ADM-2026-10-02
+DELTA-TX-0140,2026-10-07,expense,Salaries monthly operating expenditure - 2026-10 (Delta Payroll Services),252000.00,EGP,Salaries,Salaries,,Delta Payroll Services,posted,paid,0.00,operating,EXP-SAL-2026-10-01
+DELTA-TX-0141,2026-11-05,revenue,Monthly product & service billing - 2026-11 batch 1,354000.00,EGP,Product Sales,Sales,Al-Ahram Retail Group,,posted,paid,0.00,operating,INV-2026-11-01
+DELTA-TX-0142,2026-11-13,revenue,Monthly product & service billing - 2026-11 batch 2,270500.00,EGP,Product Sales,Sales,Delta Wholesale Corp,,posted,paid,0.00,operating,INV-2026-11-02
+DELTA-TX-0143,2026-11-21,revenue,Monthly product & service billing - 2026-11 batch 3,545500.00,EGP,Advisory Services,Sales,Suez Commercial Partners,,posted,paid,0.00,operating,INV-2026-11-03
+DELTA-TX-0144,2026-11-07,expense,Marketing monthly operating expenditure - 2026-11 (Nile Digital Media),69000.00,EGP,Marketing,Marketing,,Nile Digital Media,posted,paid,0.00,operating,EXP-MAR-2026-11-01
+DELTA-TX-0145,2026-11-14,expense,Marketing monthly operating expenditure - 2026-11 (Cairo Growth Partners),34000.00,EGP,Marketing,Marketing,,Cairo Growth Partners,posted,paid,0.00,operating,EXP-MAR-2026-11-02
+DELTA-TX-0146,2026-11-21,expense,Marketing monthly operating expenditure - 2026-11 (Delta Events Agency),50000.00,EGP,Marketing,Marketing,,Delta Events Agency,posted,paid,0.00,operating,EXP-MAR-2026-11-03
+DELTA-TX-0147,2026-11-07,expense,Operations monthly operating expenditure - 2026-11 (Red Sea Logistics),64500.00,EGP,Operations,Operations,,Red Sea Logistics,posted,paid,0.00,operating,EXP-OPE-2026-11-01
+DELTA-TX-0148,2026-11-14,expense,Operations monthly operating expenditure - 2026-11 (Giza Industrial Supply),119000.00,EGP,Operations,Operations,,Giza Industrial Supply,posted,paid,0.00,operating,EXP-OPE-2026-11-02
+DELTA-TX-0149,2026-11-21,expense,Operations monthly operating expenditure - 2026-11 (Metro Facility Ops),119500.00,EGP,Operations,Operations,,Metro Facility Ops,posted,paid,0.00,operating,EXP-OPE-2026-11-03
+DELTA-TX-0150,2026-11-07,expense,IT monthly operating expenditure - 2026-11 (CloudGrid Egypt),24500.00,EGP,IT,IT,,CloudGrid Egypt,posted,paid,0.00,operating,EXP-IT-2026-11-01
+DELTA-TX-0151,2026-11-14,expense,IT monthly operating expenditure - 2026-11 (Alexandria Systems Co),34500.00,EGP,IT,IT,,Alexandria Systems Co,posted,paid,0.00,operating,EXP-IT-2026-11-02
+DELTA-TX-0152,2026-11-07,expense,Admin monthly operating expenditure - 2026-11 (Heliopolis Office Services),28000.00,EGP,Admin,Admin,,Heliopolis Office Services,posted,paid,0.00,operating,EXP-ADM-2026-11-01
+DELTA-TX-0153,2026-11-14,expense,Admin monthly operating expenditure - 2026-11 (Nile Legal Advisory),22000.00,EGP,Admin,Admin,,Nile Legal Advisory,posted,paid,0.00,operating,EXP-ADM-2026-11-02
+DELTA-TX-0154,2026-11-07,expense,Salaries monthly operating expenditure - 2026-11 (Delta Payroll Services),252000.00,EGP,Salaries,Salaries,,Delta Payroll Services,posted,paid,0.00,operating,EXP-SAL-2026-11-01
+DELTA-TX-0155,2026-12-05,revenue,Monthly product & service billing - 2026-12 batch 1,520500.00,EGP,Product Sales,Sales,Al-Ahram Retail Group,,posted,paid,0.00,operating,INV-2026-12-01
+DELTA-TX-0156,2026-12-13,revenue,Monthly product & service billing - 2026-12 batch 2,376000.00,EGP,Product Sales,Sales,Delta Wholesale Corp,,posted,paid,0.00,operating,INV-2026-12-02
+DELTA-TX-0157,2026-12-21,revenue,Monthly product & service billing - 2026-12 batch 3,308500.00,EGP,Advisory Services,Sales,Suez Commercial Partners,,posted,unpaid,308500.00,operating,INV-2026-12-03
+DELTA-TX-0158,2026-12-07,expense,Marketing monthly operating expenditure - 2026-12 (Nile Digital Media),74000.00,EGP,Marketing,Marketing,,Nile Digital Media,posted,paid,0.00,operating,EXP-MAR-2026-12-01
+DELTA-TX-0159,2026-12-14,expense,Marketing monthly operating expenditure - 2026-12 (Cairo Growth Partners),85000.00,EGP,Marketing,Marketing,,Cairo Growth Partners,posted,paid,0.00,operating,EXP-MAR-2026-12-02
+DELTA-TX-0160,2026-12-21,expense,Marketing monthly operating expenditure - 2026-12 (Delta Events Agency),55000.00,EGP,Marketing,Marketing,,Delta Events Agency,posted,paid,0.00,operating,EXP-MAR-2026-12-03
+DELTA-TX-0161,2026-12-07,expense,Operations monthly operating expenditure - 2026-12 (Red Sea Logistics),82500.00,EGP,Operations,Operations,,Red Sea Logistics,posted,paid,0.00,operating,EXP-OPE-2026-12-01
+DELTA-TX-0162,2026-12-14,expense,Operations monthly operating expenditure - 2026-12 (Giza Industrial Supply),135500.00,EGP,Operations,Operations,,Giza Industrial Supply,posted,paid,0.00,operating,EXP-OPE-2026-12-02
+DELTA-TX-0163,2026-12-21,expense,Operations monthly operating expenditure - 2026-12 (Metro Facility Ops),109000.00,EGP,Operations,Operations,,Metro Facility Ops,posted,paid,0.00,operating,EXP-OPE-2026-12-03
+DELTA-TX-0164,2026-12-07,expense,IT monthly operating expenditure - 2026-12 (CloudGrid Egypt),31500.00,EGP,IT,IT,,CloudGrid Egypt,posted,paid,0.00,operating,EXP-IT-2026-12-01
+DELTA-TX-0165,2026-12-14,expense,IT monthly operating expenditure - 2026-12 (Alexandria Systems Co),33500.00,EGP,IT,IT,,Alexandria Systems Co,posted,paid,0.00,operating,EXP-IT-2026-12-02
+DELTA-TX-0166,2026-12-07,expense,Admin monthly operating expenditure - 2026-12 (Heliopolis Office Services),23000.00,EGP,Admin,Admin,,Heliopolis Office Services,posted,paid,0.00,operating,EXP-ADM-2026-12-01
+DELTA-TX-0167,2026-12-14,expense,Admin monthly operating expenditure - 2026-12 (Nile Legal Advisory),26000.00,EGP,Admin,Admin,,Nile Legal Advisory,posted,paid,0.00,operating,EXP-ADM-2026-12-02
+DELTA-TX-0168,2026-12-07,expense,Salaries monthly operating expenditure - 2026-12 (Delta Payroll Services),251000.00,EGP,Salaries,Salaries,,Delta Payroll Services,posted,paid,0.00,operating,EXP-SAL-2026-12-01

@@ -1,0 +1,25 @@
+source_row_id,entry_date,direction,amount,currency,category,description,payment_method,reference_number,account_code,status
+DELTA-CF-0001,2026-01-18,inflow,979200.00,EGP,operating,Customer bank collections - 2026-01,bank_transfer,BNK-IN-2026-01,1010,posted
+DELTA-CF-0002,2026-01-25,outflow,782000.00,EGP,operating,Vendor and payroll disbursements - 2026-01,bank_transfer,BNK-OUT-2026-01,1010,posted
+DELTA-CF-0003,2026-02-18,inflow,993600.00,EGP,operating,Customer bank collections - 2026-02,bank_transfer,BNK-IN-2026-02,1010,posted
+DELTA-CF-0004,2026-02-25,outflow,789000.00,EGP,operating,Vendor and payroll disbursements - 2026-02,bank_transfer,BNK-OUT-2026-02,1010,posted
+DELTA-CF-0005,2026-03-18,inflow,1012800.00,EGP,operating,Customer bank collections - 2026-03,bank_transfer,BNK-IN-2026-03,1010,posted
+DELTA-CF-0006,2026-03-25,outflow,794000.00,EGP,operating,Vendor and payroll disbursements - 2026-03,bank_transfer,BNK-OUT-2026-03,1010,posted
+DELTA-CF-0007,2026-04-18,inflow,1027200.00,EGP,operating,Customer bank collections - 2026-04,bank_transfer,BNK-IN-2026-04,1010,posted
+DELTA-CF-0008,2026-04-25,outflow,799000.00,EGP,operating,Vendor and payroll disbursements - 2026-04,bank_transfer,BNK-OUT-2026-04,1010,posted
+DELTA-CF-0009,2026-05-18,inflow,1044480.00,EGP,operating,Customer bank collections - 2026-05,bank_transfer,BNK-IN-2026-05,1010,posted
+DELTA-CF-0010,2026-05-25,outflow,803000.00,EGP,operating,Vendor and payroll disbursements - 2026-05,bank_transfer,BNK-OUT-2026-05,1010,posted
+DELTA-CF-0011,2026-06-18,inflow,1057920.00,EGP,operating,Customer bank collections - 2026-06,bank_transfer,BNK-IN-2026-06,1010,posted
+DELTA-CF-0012,2026-06-25,outflow,807000.00,EGP,operating,Vendor and payroll disbursements - 2026-06,bank_transfer,BNK-OUT-2026-06,1010,posted
+DELTA-CF-0013,2026-07-18,inflow,1073280.00,EGP,operating,Customer bank collections - 2026-07,bank_transfer,BNK-IN-2026-07,1010,posted
+DELTA-CF-0014,2026-07-25,outflow,811000.00,EGP,operating,Vendor and payroll disbursements - 2026-07,bank_transfer,BNK-OUT-2026-07,1010,posted
+DELTA-CF-0015,2026-08-18,inflow,1084800.00,EGP,operating,Customer bank collections - 2026-08,bank_transfer,BNK-IN-2026-08,1010,posted
+DELTA-CF-0016,2026-08-25,outflow,812000.00,EGP,operating,Vendor and payroll disbursements - 2026-08,bank_transfer,BNK-OUT-2026-08,1010,posted
+DELTA-CF-0017,2026-09-18,inflow,1099200.00,EGP,operating,Customer bank collections - 2026-09,bank_transfer,BNK-IN-2026-09,1010,posted
+DELTA-CF-0018,2026-09-25,outflow,816000.00,EGP,operating,Vendor and payroll disbursements - 2026-09,bank_transfer,BNK-OUT-2026-09,1010,posted
+DELTA-CF-0019,2026-10-18,inflow,1111680.00,EGP,operating,Customer bank collections - 2026-10,bank_transfer,BNK-IN-2026-10,1010,posted
+DELTA-CF-0020,2026-10-25,outflow,814000.00,EGP,operating,Vendor and payroll disbursements - 2026-10,bank_transfer,BNK-OUT-2026-10,1010,posted
+DELTA-CF-0021,2026-11-18,inflow,1123200.00,EGP,operating,Customer bank collections - 2026-11,bank_transfer,BNK-IN-2026-11,1010,posted
+DELTA-CF-0022,2026-11-25,outflow,817000.00,EGP,operating,Vendor and payroll disbursements - 2026-11,bank_transfer,BNK-OUT-2026-11,1010,posted
+DELTA-CF-0023,2026-12-18,inflow,1060400.00,EGP,operating,Customer bank collections - 2026-12,bank_transfer,BNK-IN-2026-12,1010,posted
+DELTA-CF-0024,2026-12-25,outflow,906000.00,EGP,operating,Vendor and payroll disbursements - 2026-12,bank_transfer,BNK-OUT-2026-12,1010,posted
