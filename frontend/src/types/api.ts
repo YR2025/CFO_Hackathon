@@ -872,3 +872,435 @@ export interface AIImportSummaryResponse {
   bullets: string[];
   cautions: string[];
 }
+
+// --- P4: Autonomous CFO Agent (Contracts v1.1 & P3 REST API Schemas) ---
+
+export type CFOAgentRunStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
+
+export type CFOAgentPlanStepStatus = "pending" | "running" | "completed" | "skipped" | "failed";
+
+export type CFOAgentExecutionMode = "local_ai" | "deterministic_fallback";
+
+export type CFOAgentResultType = "actual" | "estimated" | "simulated";
+
+export type CFOAgentDisplayClassification = CFOAgentResultType | "unclassified";
+
+export type CFOAgentSeverity = "info" | "low" | "medium" | "high" | "critical";
+
+export type CFOAgentPriority = "low" | "medium" | "high" | "critical";
+
+export type CFOAgentRole = "cfo" | "growth" | "risk" | "operations";
+
+export type CFOAgentStance = "support" | "oppose" | "caution" | "alternative";
+
+export type CFOAgentChatQuestionType = "descriptive" | "diagnostic" | "prescriptive";
+
+export type CFOAgentApprovalStatus = "pending" | "approved" | "rejected";
+
+export type CFOAgentRecommendationStatus =
+  | "proposed"
+  | "pending_approval"
+  | "approved"
+  | "rejected";
+
+export type CFOAgentScenarioType =
+  | "what_if"
+  | "monte_carlo"
+  | "forecast"
+  | "lp"
+  | "sensitivity"
+  | "pareto"
+  | "spc"
+  | "roi";
+
+export interface PeriodWindow {
+  start_date: string;
+  end_date: string;
+}
+
+export interface ToolEvidence {
+  source_type: string;
+  label: string;
+  record_ids: string[];
+  metrics: Record<string, unknown>;
+}
+
+export interface ToolResult {
+  tool_name: string;
+  ok: boolean;
+  currency: string | null;
+  period: PeriodWindow | null;
+  summary: string;
+  data: Record<string, unknown>;
+  evidence: ToolEvidence[];
+  warnings: string[];
+  error_code: string | null;
+  error_message: string | null;
+}
+
+export interface PlanStep {
+  step_index: number;
+  title: string;
+  status: CFOAgentPlanStepStatus;
+  rationale: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
+export interface ToolCallRecord {
+  evidence_id: string;
+  step_index: number;
+  tool_name: string;
+  input_payload: Record<string, unknown>;
+  output_summary: string;
+  output_payload: Record<string, unknown>;
+  ok: boolean;
+  error_code: string | null;
+  error_message: string | null;
+  elapsed_ms: number;
+  evidence: ToolEvidence[];
+  warnings: string[];
+}
+
+export interface WaterfallItem {
+  label: string;
+  type: "start" | "delta" | "end";
+  value: string;
+  evidence_id: string | null;
+}
+
+export interface Finding {
+  severity: CFOAgentSeverity;
+  category: string;
+  title: string;
+  detail: string;
+  currency: string;
+  period_start: string;
+  period_end: string;
+  evidence_ids: string[];
+}
+
+export interface Recommendation {
+  priority: CFOAgentPriority;
+  action_type: string;
+  title: string;
+  rationale: string;
+  requires_approval: boolean;
+  proposed_payload: Record<string, unknown>;
+  finding_index: number | null;
+}
+
+export interface CFOAgentRecommendationDetail extends Recommendation {
+  id: string | null;
+  finding_id: string | null;
+  status: CFOAgentRecommendationStatus;
+  approval_id: string | null;
+}
+
+export interface AgentClaim {
+  role: CFOAgentRole;
+  decision: string;
+  round: number;
+  stance: CFOAgentStance;
+  claim: string;
+  confidence: number;
+  objection_to_me: string;
+  evidence_ids: string[];
+  accepted: boolean;
+}
+
+export interface VerifierEvent {
+  role: string;
+  original_text: string;
+  errors: string[];
+  replaced_with: string;
+}
+
+export interface Memo {
+  recommendation: string;
+  agreed: string[];
+  disagreements: string[];
+  assumptions: string[];
+  evidence_ids: string[];
+  confidence: number;
+  consensus_pct: number;
+}
+
+export interface DecisionSpec {
+  category: string;
+  change_pct: number | string;
+}
+
+export interface CFOAgentToolDescriptor {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface CFOAgentRunCreateRequest {
+  objective: string;
+  start_date: string;
+  end_date: string;
+  currency: string;
+  allow_deterministic_fallback?: boolean;
+  decision?: DecisionSpec | null;
+  demo_plant_wrong_number?: boolean;
+}
+
+export interface CFOAgentRunSummary {
+  id: string;
+  company_id: string;
+  created_by_user_id: string | null;
+  objective: string;
+  currency: string;
+  period_start: string;
+  period_end: string;
+  decision: Record<string, unknown> | null;
+  status: CFOAgentRunStatus;
+  execution_mode: CFOAgentExecutionMode;
+  model_name: string | null;
+  step_count: number;
+  tool_call_count: number;
+  executive_summary: string | null;
+  error_message: string | null;
+  warning_message: string | null;
+  cancel_requested: boolean;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CFOAgentRunListResponse {
+  items: CFOAgentRunSummary[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface CFOAgentApprovalItem {
+  id: string;
+  run_id: string;
+  recommendation_id: string;
+  action_type: string;
+  title: string;
+  rationale: string;
+  priority: string;
+  status: CFOAgentApprovalStatus;
+  proposed_payload: Record<string, unknown>;
+  requested_by_user_id: string | null;
+  decided_by_user_id: string | null;
+  decision_note: string | null;
+  decided_at: string | null;
+  executed_at: string | null;
+  execution_result: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CFOAgentApprovalListResponse {
+  items: CFOAgentApprovalItem[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface CFOAgentApprovalDecisionRequest {
+  decision: "approve" | "reject";
+  decision_note?: string | null;
+}
+
+export interface CFOAgentRunDetail extends CFOAgentRunSummary {
+  contract_version: string;
+  formula_version: string;
+  period: PeriodWindow;
+  previous_period: PeriodWindow | null;
+  steps: PlanStep[];
+  tool_calls: ToolCallRecord[];
+  waterfall: WaterfallItem[];
+  findings: Finding[];
+  recommendations: CFOAgentRecommendationDetail[];
+  approvals: CFOAgentApprovalItem[];
+  agents: AgentClaim[];
+  verifier_events: VerifierEvent[];
+  memo: Memo | null;
+  insights: Finding[];
+  warnings: string[];
+  elapsed_ms: number;
+  result: Record<string, unknown> | null;
+}
+
+export interface CFOAgentEvidenceDetailResponse {
+  run_id: string;
+  evidence_id: string;
+  step_index: number;
+  tool_name: string;
+  input_payload: Record<string, unknown>;
+  output_summary: string;
+  output_payload: Record<string, unknown>;
+  ok: boolean;
+  error_code: string | null;
+  error_message: string | null;
+  elapsed_ms: number;
+  evidence: ToolEvidence[];
+  warnings: string[];
+  created_at: string;
+}
+
+export interface CFOAgentChatRequest {
+  question: string;
+  start_date: string;
+  end_date: string;
+  currency: string;
+}
+
+export interface ChatResponse {
+  answer: string;
+  question_type: CFOAgentChatQuestionType;
+  evidence_ids: string[];
+  evidence: ToolEvidence[];
+  abstained: boolean;
+  missing: string[];
+  warnings: string[];
+}
+
+export interface CFOAgentChatHistoryItem {
+  id: string;
+  company_id: string;
+  user_id: string | null;
+  question: string;
+  question_type: CFOAgentChatQuestionType;
+  answer: string;
+  evidence_ids: string[];
+  abstained: boolean;
+  missing: string[];
+  currency: string;
+  period_start: string;
+  period_end: string;
+  created_at: string;
+}
+
+export interface CFOAgentChatHistoryResponse {
+  items: CFOAgentChatHistoryItem[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface CFOAgentInsightsResponse {
+  currency: string;
+  period: PeriodWindow;
+  result_type: CFOAgentResultType;
+  insights: Finding[];
+  warnings: string[];
+  assumptions: string[];
+}
+
+// Scenario Lab strongly typed request payloads (matching tool_schemas.py, extra="forbid", zero company_id)
+
+export interface WhatIfScenarioRequest {
+  start_date?: string;
+  end_date?: string;
+  currency?: string;
+  revenue_growth_pct?: number;
+  marketing_change_pct?: number;
+  salaries_change_pct?: number;
+  other_expenses_change_pct?: number;
+  revenue_coefficient?: number;
+  baseline_revenue?: number;
+  baseline_marketing?: number;
+  baseline_salaries?: number;
+  baseline_other_expenses?: number;
+}
+
+export interface MonteCarloScenarioRequest {
+  start_date?: string;
+  end_date?: string;
+  currency?: string;
+  revenue_mean?: number;
+  revenue_sd?: number;
+  expense_mean?: number;
+  expense_sd?: number;
+  target?: number;
+  n?: number;
+  seed?: number;
+}
+
+export interface ForecastScenarioRequest {
+  metric?: "revenue" | "expenses" | "net_profit";
+  horizon?: number;
+  alpha?: number;
+  beta?: number;
+  series?: number[];
+  labels?: string[];
+  start_date?: string;
+  end_date?: string;
+  currency?: string;
+}
+
+export interface BudgetChannelInput {
+  name: string;
+  return_per_unit: number;
+  low: number;
+  high: number;
+}
+
+export interface BudgetOptimizeScenarioRequest {
+  total?: number;
+  channels?: BudgetChannelInput[];
+  currency?: string;
+  start_date?: string;
+  end_date?: string;
+}
+
+export interface SensitivityScenarioRequest {
+  start_date?: string;
+  end_date?: string;
+  currency?: string;
+  delta_pct?: number;
+  revenue_coefficient?: number;
+  baseline_revenue?: number;
+  baseline_marketing?: number;
+  baseline_salaries?: number;
+  baseline_other_expenses?: number;
+}
+
+export interface ParetoScenarioRequest {
+  start_date: string;
+  end_date: string;
+  currency?: string;
+  metric?: "expenses" | "revenue";
+  dimension?: "category" | "department" | "vendor" | "customer";
+  threshold_pct?: number;
+  top_n?: number;
+}
+
+export interface SpcCheckScenarioRequest {
+  metric?: "expenses" | "revenue" | "net_profit";
+  category?: string;
+  series?: number[];
+  labels?: string[];
+  start_date?: string;
+  end_date?: string;
+  currency?: string;
+}
+
+export interface RoiAnalysisScenarioRequest {
+  channel?: string;
+  return_coefficient?: number;
+  spend_override?: number;
+  start_date?: string;
+  end_date?: string;
+  currency?: string;
+}
+
+export type ScenarioRequestPayloadMap = {
+  what_if: WhatIfScenarioRequest;
+  monte_carlo: MonteCarloScenarioRequest;
+  forecast: ForecastScenarioRequest;
+  lp: BudgetOptimizeScenarioRequest;
+  sensitivity: SensitivityScenarioRequest;
+  pareto: ParetoScenarioRequest;
+  spc: SpcCheckScenarioRequest;
+  roi: RoiAnalysisScenarioRequest;
+};

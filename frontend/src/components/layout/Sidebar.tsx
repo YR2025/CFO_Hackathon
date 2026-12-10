@@ -3,6 +3,7 @@ import { NavLink } from "react-router-dom";
 import {
   ArrowLeftRight,
   BarChart3,
+  Bot,
   Building2,
   ChevronLeft,
   ChevronRight,
@@ -26,6 +27,7 @@ const NAV_ITEMS = [
   { to: "/transactions", label: "Transactions", icon: BarChart3 },
   { to: "/data-sources", label: "Data Sources", icon: Database },
   { to: "/reports", label: "Reports", icon: FileBarChart2 },
+  { to: "/cfo-agent", label: "CFO Agent", icon: Bot },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
 

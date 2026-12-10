@@ -5,6 +5,7 @@ import { AppProvider } from "./context/AppContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { BudgetVsActualPage } from "./pages/BudgetVsActualPage";
 import { CashFlowPage } from "./pages/CashFlowPage";
+import { CFOAgentPage } from "./pages/CFOAgentPage";
 import { DataSourcesPage } from "./pages/DataSourcesPage";
 import { ExpensesPage } from "./pages/ExpensesPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -41,6 +42,7 @@ const ProtectedApp: React.FC = () => {
           <Route path="/transactions" element={<TransactionsPage />} />
           <Route path="/data-sources" element={<DataSourcesPage />} />
           <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/cfo-agent" element={<CFOAgentPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

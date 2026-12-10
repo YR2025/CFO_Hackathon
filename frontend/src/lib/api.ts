@@ -38,7 +38,15 @@ import type {
   UserProfile,
 } from "../types/api";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8001/api/v1";
+const API_BASE =
+  (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL ||
+  "http://localhost:8001/api/v1";
+
+const safeStorage: Storage | null = typeof localStorage !== "undefined" ? localStorage : null;
+
+export function getApiBaseUrl(): string {
+  return API_BASE;
+}
 
 export class ApiError extends Error {
   status: number;
@@ -51,15 +59,15 @@ export class ApiError extends Error {
   }
 }
 
-let authToken: string | null = localStorage.getItem("sl_token");
-let activeCompanyId: string | null = localStorage.getItem("sl_company_id");
+let authToken: string | null = safeStorage?.getItem("sl_token") ?? null;
+let activeCompanyId: string | null = safeStorage?.getItem("sl_company_id") ?? null;
 
 export function setApiAuthToken(token: string | null) {
   authToken = token;
   if (token) {
-    localStorage.setItem("sl_token", token);
+    safeStorage?.setItem("sl_token", token);
   } else {
-    localStorage.removeItem("sl_token");
+    safeStorage?.removeItem("sl_token");
   }
 }
 
@@ -70,10 +78,14 @@ export function getApiAuthToken(): string | null {
 export function setApiCompanyId(companyId: string | null) {
   activeCompanyId = companyId;
   if (companyId) {
-    localStorage.setItem("sl_company_id", companyId);
+    safeStorage?.setItem("sl_company_id", companyId);
   } else {
-    localStorage.removeItem("sl_company_id");
+    safeStorage?.removeItem("sl_company_id");
   }
+}
+
+export function getApiCompanyId(): string | null {
+  return activeCompanyId;
 }
 
 function buildQuery(params?: Record<string, string | number | boolean | null | undefined>): string {
