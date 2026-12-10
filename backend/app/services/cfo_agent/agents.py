@@ -81,6 +81,58 @@ def _find_compare(tool_calls: list[ToolCallRecord], scope: str) -> ToolCallRecor
     return None
 
 
+def _resolve_target_category(
+    tool_calls: list[ToolCallRecord],
+    decision: DecisionSpec | None,
+) -> str | None:
+    """
+    Resolve the Boardroom target category strictly from an explicit decision or
+    actual financial evidence. Never assumes 'Marketing' by default.
+    """
+    if decision is not None and decision.category.strip():
+        return decision.category.strip()
+
+    sim_tc = _find_tool(tool_calls, "simulate_change")
+    if sim_tc is not None and sim_tc.output_payload.get("category"):
+        return str(sim_tc.output_payload["category"]).strip()
+
+    waterfall_tc = _find_tool(tool_calls, "get_waterfall")
+    if waterfall_tc is not None:
+        negatives: list[tuple[str, Decimal]] = []
+        for item in waterfall_tc.output_payload.get("items") or []:
+            if (
+                isinstance(item, dict)
+                and item.get("type") == "delta"
+                and str(item.get("label", "")).lower() != "revenue"
+            ):
+                d_val = _dec(item.get("value"))
+                if d_val is not None and d_val < Decimal("0"):
+                    negatives.append((str(item["label"]), d_val))
+        if negatives:
+            negatives.sort(key=lambda pair: (pair[1], pair[0]))
+            return negatives[0][0]
+
+    variance_tc = _find_tool(tool_calls, "get_budget_variance")
+    if variance_tc is not None:
+        overruns: list[tuple[str, Decimal]] = []
+        for line in variance_tc.output_payload.get("lines") or []:
+            if isinstance(line, dict) and line.get("category"):
+                v_val = _dec(line.get("variance"))
+                if v_val is not None and v_val > Decimal("0"):
+                    overruns.append((str(line["category"]), v_val))
+        if overruns:
+            overruns.sort(key=lambda pair: (-pair[1], pair[0]))
+            return overruns[0][0]
+
+    exp_tc = _find_tool(tool_calls, "get_expense_breakdown")
+    if exp_tc is not None:
+        by_cat = exp_tc.output_payload.get("by_category") or []
+        if isinstance(by_cat, list) and by_cat and isinstance(by_cat[0], dict) and by_cat[0].get("name"):
+            return str(by_cat[0]["name"]).strip()
+
+    return None
+
+
 def build_deterministic_agent_claim(
     *,
     role: BoardroomRoleName,
@@ -96,42 +148,56 @@ def build_deterministic_agent_claim(
     Used directly in `deterministic_fallback` mode and as the verified replacement
     template whenever `verifier.py` rejects an unverified LLM claim.
     """
-    target_cat = decision.category if decision else "Marketing"
+    target_cat = _resolve_target_category(tool_calls, decision)
     variance_tc = _find_tool(tool_calls, "get_budget_variance")
     waterfall_tc = _find_tool(tool_calls, "get_waterfall")
     sim_tc = _find_tool(tool_calls, "simulate_change")
+    cash_tc = _find_tool(tool_calls, "get_cash_flow_analysis")
+    forecast_tc = _find_tool(tool_calls, "forecast")
+    mc_tc = _find_tool(tool_calls, "monte_carlo")
     rev_cmp_tc = _find_compare(tool_calls, "revenue")
     overview_tc = _find_tool(tool_calls, "get_executive_overview")
 
-    # Extract verified category budget stats
+    # Extract verified category budget stats ONLY when target_cat was derived from data or decision
     cat_actual: Decimal | None = None
     cat_budget: Decimal | None = None
     cat_variance: Decimal | None = None
-    if variance_tc is not None:
+    if target_cat is not None and variance_tc is not None:
         for line in variance_tc.output_payload.get("lines") or []:
             if isinstance(line, dict) and str(line.get("category", "")).lower() == target_cat.lower():
                 cat_actual = _dec(line.get("actual"))
                 cat_budget = _dec(line.get("budget"))
                 cat_variance = _dec(line.get("variance"))
                 break
+    if cat_actual is None and sim_tc is not None and target_cat is not None:
+        if str(sim_tc.output_payload.get("category", "")).lower() == target_cat.lower():
+            cat_actual = _dec(sim_tc.output_payload.get("baseline_category_spend"))
 
     rev_delta = _dec(rev_cmp_tc.output_payload.get("delta")) if rev_cmp_tc else None
     sim_savings = _dec(sim_tc.output_payload.get("direct_savings")) if sim_tc else None
     sim_proj = _dec(sim_tc.output_payload.get("projected_profit")) if sim_tc else None
+    net_cf = _dec(cash_tc.output_payload.get("net_cash_flow")) if cash_tc else None
+    closing_cb = _dec(cash_tc.output_payload.get("closing_balance")) if cash_tc else None
 
     if role == "cfo":
-        ev_ids = [tc.evidence_id for tc in (variance_tc, waterfall_tc, sim_tc) if tc is not None]
+        ev_ids = [tc.evidence_id for tc in (variance_tc, waterfall_tc, sim_tc, cash_tc) if tc is not None]
         if not ev_ids and overview_tc:
             ev_ids = [overview_tc.evidence_id]
         over_budget = cat_variance is not None and cat_variance > Decimal("0")
         stance: Literal["support", "oppose", "caution", "alternative"] = "support" if over_budget else "caution"
-        if cat_actual is not None and cat_budget is not None and cat_variance is not None:
+        if target_cat and cat_actual is not None and cat_budget is not None and cat_variance is not None:
             claim = (
                 f"أؤيد ضبط إنفاق {target_cat} للفترة {period.start_date}..{period.end_date} ({currency}): "
                 f"الإنفاق الفعلي {_fmt(cat_actual)} مقابل الموازنة {_fmt(cat_budget)} (انحراف +{_fmt(cat_variance)} {currency})."
             )
             if sim_savings is not None and sim_proj is not None:
                 claim += f" الأثر المباشر المتوقع {_fmt(sim_savings)} {currency} ليرتفع الربح إلى {_fmt(sim_proj)} {currency}."
+        elif net_cf is not None and closing_cb is not None:
+            stance = "caution" if net_cf < Decimal("0") else "support"
+            claim = (
+                f"أوصي بحماية السيولة للفترة {period.start_date}..{period.end_date} ({currency}): "
+                f"صافي التدفق النقدي {_fmt(net_cf)} والرصيد النقدي الختامي {_fmt(closing_cb)} {currency}."
+            )
         else:
             claim = f"أوصي بضبط انحرافات المصروفات والالتزام بالموازنة خلال {period.start_date}..{period.end_date} ({currency})."
         return AgentClaim(
@@ -147,12 +213,12 @@ def build_deterministic_agent_claim(
         )
 
     if role == "growth":
-        ev_ids = [tc.evidence_id for tc in (rev_cmp_tc, variance_tc, sim_tc) if tc is not None]
+        ev_ids = [tc.evidence_id for tc in (rev_cmp_tc, variance_tc, sim_tc, forecast_tc) if tc is not None]
         if not ev_ids and overview_tc:
             ev_ids = [overview_tc.evidence_id]
         rev_grew = rev_delta is not None and rev_delta > Decimal("0")
         stance = "oppose" if rev_grew else "caution"
-        if rev_delta is not None and cat_actual is not None:
+        if target_cat and rev_delta is not None and cat_actual is not None:
             claim = (
                 f"أتحفظ على الخفض الشامل في {target_cat} ({_fmt(cat_actual)} {currency}) خلال {period.start_date}..{period.end_date}، "
                 f"لأن الإيرادات نمت بمقدار +{_fmt(rev_delta)} {currency} ولم يُقَس معامل مرونة الإيراد تجريبيًا."
@@ -160,7 +226,7 @@ def build_deterministic_agent_claim(
         elif rev_delta is not None:
             claim = f"أتحفظ على خفض الإنفاق التجاري لأن الإيرادات ارتفعت بمقدار +{_fmt(rev_delta)} {currency}."
         else:
-            claim = f"أوصي بمراجعة أثر أي خفض على نمو الإيرادات خلال {period.start_date}..{period.end_date} ({currency})."
+            claim = f"أوصي بمراجعة أثر أي تعديل مالي على نمو الإيرادات خلال {period.start_date}..{period.end_date} ({currency})."
         return AgentClaim(
             role="growth",
             decision=decision_label,
@@ -174,12 +240,17 @@ def build_deterministic_agent_claim(
         )
 
     if role == "risk":
-        ev_ids = [tc.evidence_id for tc in (sim_tc, variance_tc, overview_tc) if tc is not None]
+        ev_ids = [tc.evidence_id for tc in (sim_tc, mc_tc, cash_tc, variance_tc, overview_tc) if tc is not None]
         rev_coeff = sim_tc.output_payload.get("revenue_coefficient", "0.00") if sim_tc else "0.00"
         if sim_savings is not None:
             claim = (
-                f"تنبيه مخاطر ({currency}): محاكاة الوفر المباشر {_fmt(sim_savings)} {currency} تفترض revenue_coefficient = {rev_coeff}؛ "
+                f"تنبيه مخاطر ({currency}): محاكاة الأثر المباشر {_fmt(sim_savings)} {currency} تفترض revenue_coefficient = {rev_coeff}؛ "
                 "أي حساسية سلبية للإيراد ستقلّص صافي الفائدة ويجب اختبار سيناريو متشائم قبل الاعتماد."
+            )
+        elif net_cf is not None and net_cf < Decimal("0"):
+            claim = (
+                f"تنبيه مخاطر سيولة ({currency}): صافي التدفق النقدي سلبي ({_fmt(net_cf)} {currency})، "
+                "ما يرفع مخاطر العجز النقدي قصير الأجل ما لم تُسرّع التحصيلات."
             )
         else:
             claim = (
@@ -199,14 +270,19 @@ def build_deterministic_agent_claim(
         )
 
     # operations
-    ev_ids = [tc.evidence_id for tc in (variance_tc, waterfall_tc) if tc is not None]
+    ev_ids = [tc.evidence_id for tc in (variance_tc, waterfall_tc, cash_tc) if tc is not None]
     if not ev_ids and overview_tc:
         ev_ids = [overview_tc.evidence_id]
     tot_var = _dec(variance_tc.output_payload.get("expense_variance")) if variance_tc else None
-    if tot_var is not None and cat_variance is not None:
+    if target_cat and tot_var is not None and cat_variance is not None:
         claim = (
             f"أقترح بديلاً تشغيليًا أكثر دقة ({currency}): إعادة توزيع الميزانية وتقليص الهدر في {target_cat} "
             f"(انحراف +{_fmt(cat_variance)} ضمن إجمالي انحراف +{_fmt(tot_var)} {currency}) بدلاً من خفض موحّد."
+        )
+    elif target_cat:
+        claim = (
+            f"أقترح بديلاً تشغيليًا يستهدف البنود الأقل كفاءة في {target_cat} وإعادة التوزيع بدلاً من خفض أفقي "
+            f"للفترة {period.start_date}..{period.end_date} ({currency})."
         )
     else:
         claim = (

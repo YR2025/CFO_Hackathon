@@ -89,13 +89,20 @@ def build_compact_evidence_list(
         for ev in tc.evidence[:2]:
             for mk, mv in list(ev.metrics.items())[:8]:
                 metrics[mk] = mv
-        entry = {
+        entry: dict[str, Any] = {
             "evidence_id": tc.evidence_id,
             "tool": tc.tool_name,
             "ok": tc.ok,
             "summary": wrap_untrusted_text(tc.output_summary, max_len=140),
             "metrics": sanitize_value_for_prompt(metrics),
         }
+        if tc.output_payload.get("truncated") is True:
+            entry["truncated"] = True
+            trunc_msg = (tc.output_payload.get("truncation_details") or {}).get("message")
+            if trunc_msg:
+                entry["incompleteness_note"] = wrap_untrusted_text(trunc_msg, max_len=120)
+        elif tc.output_payload.get("is_partial") is True:
+            entry["partial"] = True
         entry_len = len(json.dumps(entry, ensure_ascii=False)) + 2
         if compact_entries and running_chars + entry_len > max_chars:
             # Try a slimmer summary-only entry before stopping

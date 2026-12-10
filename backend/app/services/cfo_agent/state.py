@@ -20,27 +20,182 @@ from app.services.cfo_agent.contracts import (
 )
 
 
-def _truncate_payload(payload: dict[str, Any], max_chars: int) -> dict[str, Any]:
-    """Keep persisted/forwarded tool payloads within safe memory/token ceilings."""
+_STATE_TIER1_VERBOSE_KEYS: frozenset[str] = frozenset(
+    {
+        "recent_entries",
+        "recent_import_jobs",
+        "account_details",
+        "by_vendor",
+        "by_customer",
+        "by_product_service",
+        "by_department",
+    }
+)
+_STATE_TIER2_SECONDARY_KEYS: frozenset[str] = frozenset(
+    {
+        "by_category",
+        "points",
+        "history",
+        "histogram",
+        "top_error_codes",
+        "customers",
+        "vendors",
+    }
+)
+_STATE_RECENT_TAIL_KEYS: frozenset[str] = frozenset({"trend", "history", "points"})
+
+
+def _trim_state_strings(value: Any, max_str_len: int) -> Any:
+    if isinstance(value, str):
+        if len(value) > max_str_len:
+            return value[: max(12, max_str_len - 3)] + "..."
+        return value
+    if isinstance(value, list):
+        return [_trim_state_strings(item, max_str_len) for item in value]
+    if isinstance(value, dict):
+        return {k: _trim_state_strings(v, max_str_len) for k, v in value.items()}
+    return value
+
+
+def _truncate_payload(
+    payload: dict[str, Any],
+    max_chars: int,
+    *,
+    tool_name: str = "",
+) -> dict[str, Any]:
+    """
+    Keep persisted/forwarded tool payloads within safe memory/token ceilings WITHOUT
+    destroying top-level financial totals, currency, period, variances, or warnings.
+    Always explicitly marks incomplete payloads (`truncated=True`, `truncation_details`).
+    """
     try:
-        raw = json.dumps(payload, default=str, ensure_ascii=False)
+        raw = json.dumps(payload, default=str, ensure_ascii=False, separators=(",", ":"))
     except Exception:
-        return {"truncated": True}
+        return {
+            "truncated": True,
+            "truncation_details": {
+                "max_chars": max_chars,
+                "omitted_fields": {},
+                "message": "INCOMPLETE OUTPUT: Tool payload could not be JSON-serialized cleanly.",
+            },
+        }
     if len(raw) <= max_chars:
         return payload
-    trimmed: dict[str, Any] = {}
+
+    tier1_keys = set(_STATE_TIER1_VERBOSE_KEYS)
+    if tool_name == "search_transactions" or (
+        "items" in payload and "total_amount_in_filter" in payload
+    ):
+        tier1_keys.add("items")
+
+    schedules: tuple[tuple[int | None, int | None, int | None, int], ...] = (
+        (10, None, None, 160),
+        (5, 10, None, 140),
+        (3, 6, None, 120),
+        (1, 6, None, 110),
+        (0, 6, None, 100),
+        (0, 3, None, 90),
+        (0, 0, None, 80),
+        (0, 0, 8, 80),
+        (0, 0, 5, 75),
+        (0, 0, 3, 70),
+        (0, 0, 0, 60),
+    )
+
+    for tier1_cap, tier2_cap, tier3_cap, str_cap in schedules:
+        trimmed: dict[str, Any] = {}
+        omitted_fields: dict[str, dict[str, Any]] = {}
+        for key, value in payload.items():
+            if key in ("truncated", "truncation_details"):
+                continue
+            if isinstance(value, list):
+                orig_len = len(value)
+                if key in tier1_keys:
+                    cap = tier1_cap
+                elif key in _STATE_TIER2_SECONDARY_KEYS:
+                    cap = tier2_cap
+                else:
+                    cap = tier3_cap
+
+                if cap is not None and orig_len > cap:
+                    if key in _STATE_RECENT_TAIL_KEYS and cap > 0:
+                        kept_raw = value[-cap:]
+                        omitted_raw = value[:-cap]
+                    else:
+                        kept_raw = value[:cap]
+                        omitted_raw = value[cap:]
+                    kept_clean = _trim_state_strings(kept_raw, str_cap)
+                    trimmed[key] = kept_clean
+                    info: dict[str, Any] = {
+                        "kept": len(kept_clean),
+                        "total": orig_len,
+                        "omitted": orig_len - len(kept_clean),
+                    }
+                    if key in _STATE_RECENT_TAIL_KEYS:
+                        omitted_periods = [
+                            str(it["period"])
+                            for it in omitted_raw
+                            if isinstance(it, dict) and it.get("period")
+                        ]
+                        if omitted_periods:
+                            info["omitted_periods"] = omitted_periods[:12]
+                    omitted_fields[key] = info
+                else:
+                    trimmed[key] = _trim_state_strings(value, str_cap)
+            else:
+                trimmed[key] = _trim_state_strings(value, str_cap)
+
+        parts = [
+            f"{k} ({m['omitted']} of {m['total']} omitted)"
+            for k, m in omitted_fields.items()
+        ]
+        msg = (
+            f"INCOMPLETE OUTPUT: Payload compacted to stay within {max_chars} character limit"
+            + (f"; omitted: {', '.join(parts)}." if parts else ".")
+            + " Summary totals and key metrics remain intact."
+        )
+        trimmed["truncated"] = True
+        trimmed["truncation_details"] = {
+            "max_chars": max_chars,
+            "omitted_fields": omitted_fields,
+            "message": msg,
+        }
+        try:
+            if len(json.dumps(trimmed, default=str, ensure_ascii=False, separators=(",", ":"))) <= max_chars:
+                return trimmed
+        except Exception:
+            pass
+
+    # Extreme fallback: preserve all scalar financial keys, empty lists, explicitly marked incomplete
+    scalar_only: dict[str, Any] = {}
+    omitted_fields = {}
     for key, value in payload.items():
-        if isinstance(value, list) and len(value) > 10:
-            trimmed[key] = value[:10]
-            trimmed[f"{key}_truncated_count"] = len(value) - 10
+        if key in ("truncated", "truncation_details"):
+            continue
+        if isinstance(value, list):
+            omitted_fields[key] = {"kept": 0, "total": len(value), "omitted": len(value)}
+            scalar_only[key] = []
+        elif isinstance(value, dict):
+            scalar_only[key] = {
+                sk: (sv[:50] + "..." if isinstance(sv, str) and len(sv) > 50 else sv)
+                for sk, sv in value.items()
+                if not isinstance(sv, (list, dict))
+            }
+        elif isinstance(value, str) and len(value) > 80:
+            scalar_only[key] = value[:77] + "..."
         else:
-            trimmed[key] = value
-    try:
-        if len(json.dumps(trimmed, default=str, ensure_ascii=False)) <= max_chars:
-            return trimmed
-    except Exception:
-        pass
-    return {"summary_truncated": raw[: max(200, max_chars - 32)] + "..."}
+            scalar_only[key] = value
+    parts = [f"{k} ({m['omitted']} of {m['total']} omitted)" for k, m in omitted_fields.items()]
+    scalar_only["truncated"] = True
+    scalar_only["truncation_details"] = {
+        "max_chars": max_chars,
+        "omitted_fields": omitted_fields,
+        "message": (
+            f"INCOMPLETE OUTPUT: Payload reduced to summary totals within {max_chars} character limit"
+            + (f"; omitted: {', '.join(parts)}." if parts else ".")
+        ),
+    }
+    return scalar_only
 
 
 class RuntimeStateManager:
@@ -54,7 +209,7 @@ class RuntimeStateManager:
         max_steps: int = 6,
         max_tool_calls: int = 10,
         run_timeout_seconds: int = 120,
-        tool_output_max_chars: int = 4000,
+        tool_output_max_chars: int = 12000,
         on_progress: ProgressCallback | None = None,
         should_cancel: CancelChecker | None = None,
     ) -> None:
@@ -187,7 +342,15 @@ class RuntimeStateManager:
     ) -> ToolCallRecord:
         self.state.tool_call_count += 1
         eid = f"E{self.state.tool_call_count}"
-        safe_output = _truncate_payload(result.data, self.tool_output_max_chars)
+        safe_output = _truncate_payload(result.data, self.tool_output_max_chars, tool_name=tool_name)
+        warnings = list(result.warnings)
+        if safe_output.get("truncated") is True:
+            trunc_msg = (
+                (safe_output.get("truncation_details") or {}).get("message")
+                or f"INCOMPLETE OUTPUT: [{eid}] {tool_name} output was compacted to fit {self.tool_output_max_chars} chars."
+            )
+            if not any("incomplete output" in w.lower() or "compacted" in w.lower() for w in warnings):
+                warnings.append(trunc_msg)
         record = ToolCallRecord(
             evidence_id=eid,
             step_index=step_index,
@@ -200,12 +363,12 @@ class RuntimeStateManager:
             error_message=result.error_message,
             elapsed_ms=max(0, int(elapsed_ms)),
             evidence=result.evidence,
-            warnings=result.warnings,
+            warnings=warnings,
         )
         self.state.tool_calls.append(record)
         self.evidence_map[eid] = record
         self.tool_results_by_id[eid] = result
-        for w in result.warnings:
+        for w in warnings:
             if w and w not in self.state.warnings:
                 self.state.warnings.append(w)
 

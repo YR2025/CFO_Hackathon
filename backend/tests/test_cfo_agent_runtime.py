@@ -252,11 +252,16 @@ def test_scenario_d_cash_flow_investigation_phase_b_and_offline_gap(db_session: 
     assert cf_tc.output_payload["net_cash_flow"] == "-150000.00"
     assert cf_tc.output_payload["recognized_revenue_in_period"] == "600000.00"
 
-    # 2. Offline deterministic fallback — confirm known Audit Finding #1 (no cash_flow tool called)
+    # 2. Offline deterministic fallback — DEFECT-02 fixed: calls P&L + cash_flow and synthesizes findings
     res_offline = run_agent(db_session, ctx, req)
     assert res_offline.status == "completed"
     assert res_offline.execution_mode == "deterministic_fallback"
-    assert not any(tc.tool_name == "get_cash_flow_analysis" for tc in res_offline.tool_calls)
+    offline_cf = next((tc for tc in res_offline.tool_calls if tc.tool_name == "get_cash_flow_analysis"), None)
+    offline_pnl = next((tc for tc in res_offline.tool_calls if tc.tool_name == "get_pnl_summary"), None)
+    assert offline_cf is not None and offline_cf.ok is True
+    assert offline_pnl is not None and offline_pnl.ok is True
+    assert any(f.category == "cash_flow" for f in res_offline.findings)
+    assert "-150,000.00" in res_offline.executive_summary
 
 
 def test_scenario_e_forecast_and_risk_phase_b_e2e(db_session: Session):
@@ -507,8 +512,10 @@ def test_verifier_scaling_and_fake_evidence_rejection(db_session: Session):
     )
     assert ok_fake_eid is False and any("E99" in e for e in errs_fake_eid)
 
-    # Confirm Audit Finding #4: _YEAR_RE strips 2050 as if it were a calendar year
-    assert extract_numeric_claims("بلغ المصروف 2050 جنيه") == []
+    # DEFECT-04 fixed: financial amount 2050 EGP is preserved and verified, while genuine year context is skipped
+    claims_2050 = extract_numeric_claims("بلغ المصروف 2050 جنيه")
+    assert len(claims_2050) == 1 and claims_2050[0][1] == Decimal("2050")
+    assert extract_numeric_claims("خلال عام 2025 ارتفعت الإيرادات") == []
 
 
 def test_chat_and_insights_with_real_tool_registry(db_session: Session):

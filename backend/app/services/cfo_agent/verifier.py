@@ -27,15 +27,66 @@ from app.services.cfo_agent.contracts import (
 _ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬−", "0123456789.,-")
 
 # Strip dates (YYYY-MM-DD, DD/MM/YYYY, YYYY-MM), evidence IDs (E1..E99), and round tags before numeric scan.
-_DATE_ISO_RE = re.compile(r"\b20\d{2}[-/]\d{1,2}(?:[-/]\d{1,2})?\b")
-_DATE_DMY_RE = re.compile(r"\b\d{1,2}/\d{1,2}/20\d{2}\b")
-_YEAR_RE = re.compile(r"\b20\d{2}\b")
+_DATE_ISO_RE = re.compile(r"\b(?:19|20)\d{2}[-/]\d{1,2}(?:[-/]\d{1,2})?\b")
+_DATE_DMY_RE = re.compile(r"\b\d{1,2}[-/]\d{1,2}[-/](?:19|20)\d{2}\b")
 _EVIDENCE_TAG_RE = re.compile(r"\bE\d+\b", re.IGNORECASE)
 _ROUND_TAG_RE = re.compile(r"(?:الجولة|round|step|الخطوة)\s*\d+", re.IGNORECASE)
 
-# Match numbers with optional sign, thousands commas, decimal part, and optional scale/percent suffix.
+# Context-aware calendar/reporting year patterns (never strip currency-tagged, decimal,
+# signed, comma-formatted, percentage, quantity, or transaction-ID numbers).
+_CURRENCY_OR_UNIT_AFTER = (
+    r"(?![.,]\d)"
+    r"(?!\s*(?:EGP|USD|EUR|GBP|SAR|AED|KWD|QAR|BHD|OMR|JOD|CAD|AUD|JPY|CHF"
+    r"|%|٪|\$|€|£|k\b|K\b|M\b|units?\b|items?\b|transactions?\b|rows?\b|invoices?\b|employees?\b"
+    r"|جنيه|ج\.م|دولار|ريال|درهم|ألف|الاف|آلاف|مليون|وحدة|معاملة|فاتورة))"
+)
+
+_FISCAL_YEAR_RE = re.compile(
+    r"\b(?:FY|Q[1-4])\s*[-/]?\s*(?:19|20)\d{2}\b" + _CURRENCY_OR_UNIT_AFTER,
+    re.IGNORECASE,
+)
+_AR_QUARTER_YEAR_RE = re.compile(
+    r"(?:الربع\s+(?:الأول|الاول|الثاني|الثالث|الرابع))\s+(?:من\s+)?(?:عام\s+|سنة\s+)?(?:19|20)\d{2}\b"
+    + _CURRENCY_OR_UNIT_AFTER
+)
+_MONTH_YEAR_RE = re.compile(
+    r"\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|"
+    r"Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?|"
+    r"يناير|فبراير|مارس|أبريل|ابريل|مايو|يونيو|يوليو|أغسطس|اغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر)"
+    r"\s*,?\s*(?:19|20)\d{2}\b" + _CURRENCY_OR_UNIT_AFTER,
+    re.IGNORECASE,
+)
+_YEAR_RANGE_RE = re.compile(
+    r"(?<![A-Za-z0-9_.$€£+-])\b(?:19|20)\d{2}\s*(?:-|–|\.\.|to|إلى)\s*(?:19|20)\d{2}\b"
+    + _CURRENCY_OR_UNIT_AFTER,
+    re.IGNORECASE,
+)
+_PREFIX_YEAR_RE = re.compile(
+    r"(?:(?:\b(?:in|for|during|since|until|through|year|fiscal\s+year|calendar\s+year|"
+    r"reporting\s+year|reporting\s+period|period|year\s+of|end\s+of|start\s+of|half\s+of|quarter\s+of))\s+"
+    r"|(?:(?:عام|لعام|سنة|لسنة|خلال|في|فترة|لفترة|نهاية|بداية)\s+))"
+    r"(?P<yr>(?:19|20)\d{2})\b" + _CURRENCY_OR_UNIT_AFTER,
+    re.IGNORECASE,
+)
+_SUFFIX_YEAR_RE = re.compile(
+    r"(?<!\$)(?<!€)(?<!£)(?<![+-])"
+    r"\b(?P<yr>(?:19|20)\d{2})\s+"
+    r"(?:fiscal|calendar|financial|annual|budget|report|reporting|period|results|performance|actuals|forecast|"
+    r"المالي|المالية|السنوي|الموازنة|تقرير)\b",
+    re.IGNORECASE,
+)
+_MONETARY_CUE_PREFIX_RE = re.compile(
+    r"(?:\b(?:amount|cost|expense|expenses|revenue|profit|budget|savings|balance|total|delta|"
+    r"variance|spend|spending|price|fee|paid|payment|id|tx|invoice|ref|reference|quantity|count|qty)\b|"
+    r"(?:المبلغ|المصروف|المصروفات|التكلفة|الربح|الإيراد|الإيرادات|الموازنة|الوفر|الرصيد|انحراف|بقيمة|بمقدار|بمبلغ|معاملة|رقم))\s*(?:[:=#-]\s*)?$",
+    re.IGNORECASE,
+)
+_PAREN_YEAR_RE = re.compile(r"\(\s*(?P<yr>(?:19|20)\d{2})\s*\)")
+
+# Match numbers with optional sign (not preceded by identifier chars like TX-2025),
+# thousands commas, decimal part, and optional scale/percent suffix.
 _NUMBER_TOKEN_RE = re.compile(
-    r"(?P<sign>[+-])?\s*(?P<num>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?P<dec>\d+))?\s*(?P<unit>%|٪|ألف|الاف|آلاف|مليون|k|K|M)?(?![A-Za-z0-9_])"
+    r"(?:(?<![A-Za-z0-9_])(?P<sign>[+-])\s*)?(?P<num>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?P<dec>\d+))?\s*(?P<unit>%|٪|ألف|الاف|آلاف|مليون|k|K|M)?(?![A-Za-z0-9_])"
 )
 
 
@@ -43,16 +94,92 @@ def normalize_arabic_numerals(text: str) -> str:
     return (text or "").translate(_ARABIC_DIGITS)
 
 
-def extract_numeric_claims(text: str, *, ignored_numbers: set[Decimal] | None = None) -> list[tuple[str, Decimal, Decimal]]:
+def _strip_contextual_years(text: str, reporting_years: set[int] | None = None) -> str:
+    """
+    Strip calendar years ONLY when they appear in an explicit reporting/date context,
+    preserving monetary amounts, transaction IDs, quantities, and percentages in 2000..2099.
+    """
+    cleaned = _DATE_ISO_RE.sub(" ", text)
+    cleaned = _DATE_DMY_RE.sub(" ", cleaned)
+    cleaned = _FISCAL_YEAR_RE.sub(" ", cleaned)
+    cleaned = _AR_QUARTER_YEAR_RE.sub(" ", cleaned)
+    cleaned = _MONTH_YEAR_RE.sub(" ", cleaned)
+    cleaned = _YEAR_RANGE_RE.sub(" ", cleaned)
+
+    def _replace_prefix_year(match: re.Match[str]) -> str:
+        # Preserve leading text before the year token, replacing only the year digits with spaces
+        full = match.group(0)
+        yr = match.group("yr")
+        idx = full.rfind(yr)
+        return full[:idx] + " " * len(yr) + full[idx + len(yr) :]
+
+    cleaned = _PREFIX_YEAR_RE.sub(_replace_prefix_year, cleaned)
+
+    def _replace_suffix_year(match: re.Match[str]) -> str:
+        before = cleaned[: match.start()]
+        if _MONETARY_CUE_PREFIX_RE.search(before):
+            return match.group(0)
+        full = match.group(0)
+        yr = match.group("yr")
+        idx = full.find(yr)
+        return full[:idx] + " " * len(yr) + full[idx + len(yr) :]
+
+    cleaned = _SUFFIX_YEAR_RE.sub(_replace_suffix_year, cleaned)
+
+    def _replace_paren_year(match: re.Match[str]) -> str:
+        yr_int = int(match.group("yr"))
+        if reporting_years is None or yr_int in reporting_years:
+            before = cleaned[: match.start()]
+            if not _MONETARY_CUE_PREFIX_RE.search(before):
+                return " "
+        return match.group(0)
+
+    cleaned = _PAREN_YEAR_RE.sub(_replace_paren_year, cleaned)
+    return cleaned
+
+
+def _collect_reporting_years(
+    evidence_ids: list[str],
+    evidence_map: dict[str, ToolCallRecord],
+) -> set[int]:
+    """Extract calendar years present in structured tool periods/dates."""
+    years: set[int] = set()
+    date_pat = re.compile(r"\b((?:19|20)\d{2})[-/]\d{2}")
+
+    def _scan(obj: Any) -> None:
+        if isinstance(obj, str):
+            for m in date_pat.finditer(obj):
+                years.add(int(m.group(1)))
+        elif isinstance(obj, list):
+            for item in obj[:25]:
+                _scan(item)
+        elif isinstance(obj, dict):
+            for k, v in obj.items():
+                if any(tok in str(k).lower() for tok in ("date", "period", "history", "forecast", "trend")):
+                    _scan(v)
+
+    for eid in evidence_ids:
+        rec = evidence_map.get(eid)
+        if rec is None:
+            continue
+        _scan(rec.input_payload)
+        _scan(rec.output_payload)
+    return years
+
+
+def extract_numeric_claims(
+    text: str,
+    *,
+    ignored_numbers: set[Decimal] | None = None,
+    reporting_years: set[int] | None = None,
+) -> list[tuple[str, Decimal, Decimal]]:
     """
     Extract financial numbers from Arabic/English text.
     Returns list of `(raw_token, scaled_value, tolerance)` tuples.
     Tolerance = half of the last visible digit (e.g., `24.8` -> `0.05`, `214 ألف` -> `500`, `61,000` -> `0.5`).
     """
     norm = normalize_arabic_numerals(text)
-    cleaned = _DATE_ISO_RE.sub(" ", norm)
-    cleaned = _DATE_DMY_RE.sub(" ", cleaned)
-    cleaned = _YEAR_RE.sub(" ", cleaned)
+    cleaned = _strip_contextual_years(norm, reporting_years=reporting_years)
     cleaned = _EVIDENCE_TAG_RE.sub(" ", cleaned)
     cleaned = _ROUND_TAG_RE.sub(" ", cleaned)
 
@@ -159,10 +286,15 @@ def verify_text_against_evidence(
     """
     errors: list[str] = []
     auth_numbers, missing_ids = gather_evidence_numbers(evidence_ids, evidence_map)
+    reporting_years = _collect_reporting_years(evidence_ids, evidence_map)
     for mid in missing_ids:
         errors.append(f"Cited evidence_id '{mid}' does not exist or failed execution.")
 
-    numeric_mentions = extract_numeric_claims(text, ignored_numbers=ignored_numbers)
+    numeric_mentions = extract_numeric_claims(
+        text,
+        ignored_numbers=ignored_numbers,
+        reporting_years=reporting_years or None,
+    )
     if numeric_mentions and not evidence_ids:
         errors.append("Numerical claim provided without any cited evidence_ids.")
 

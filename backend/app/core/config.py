@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     cfo_agent_max_tool_calls: int = Field(default=10)
     cfo_agent_run_timeout_seconds: int = Field(default=120)
     cfo_agent_llm_call_timeout_seconds: int = Field(default=30)
-    cfo_agent_tool_output_max_chars: int = Field(default=4000)
+    cfo_agent_tool_output_max_chars: int = Field(default=12000)
     cfo_agent_demo_mode: bool = Field(default=False)
 
     @property

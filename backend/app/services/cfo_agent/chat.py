@@ -23,7 +23,12 @@ from app.services.cfo_agent.contracts import (
     ToolRegistryProtocol,
     ToolResult,
 )
-from app.services.cfo_agent.planner import compute_previous_period
+from app.services.cfo_agent.planner import (
+    ARABIC_CATEGORY_ALIASES,
+    compute_previous_period,
+    parse_signed_change_pct,
+    resolve_category_from_text,
+)
 from app.services.cfo_agent.prompts import SHARED_SYSTEM_PROMPT, build_compact_evidence_digest, wrap_untrusted_text
 from app.services.cfo_agent.protocol import ProtocolFallbackRequired, invoke_local_llm_structured
 from app.services.cfo_agent.runtime import resolve_tool_registry
@@ -96,7 +101,11 @@ def _detect_missing_entity_request(question: str, available_names: set[str]) -> 
     m_ar = re.search(r"قسم\s+([\u0600-\u06FFa-zA-Z0-9_-]{2,30})", question)
     if m_ar:
         token = m_ar.group(1).strip()
-        if token.lower() not in available_names and token not in ("التسويق", "العمليات", "المالية", "الإدارة"):
+        mapped_exists = any(
+            en_key in available_names and token in ar_terms
+            for en_key, ar_terms in ARABIC_CATEGORY_ALIASES.items()
+        )
+        if token.lower() not in available_names and not mapped_exists:
             return f"قسم '{token}'"
 
     m_en = re.search(r"department\s+([a-zA-Z0-9_-]{2,30})", question, re.IGNORECASE)
@@ -214,20 +223,38 @@ def answer_chat(
             },
         )
 
+    sim_target_cat: str | None = None
     if q_type == "prescriptive":
-        pct_match = re.search(r"(\d+(?:\.\d+)?)\s*%", question)
-        pct_val = f"-{pct_match.group(1)}" if pct_match else "-15"
-        sim_rec = _run(
-            "simulate_change",
-            {
-                "category": "Marketing",
-                "change_pct": pct_val,
-                "start_date": str(period.start_date),
-                "end_date": str(period.end_date),
-                "currency": ccy,
-                "revenue_coefficient": "0.00",
-            },
-        )
+        available_cats: list[str] = []
+        if dim_res.ok:
+            for key in ("expense_categories", "departments", "categories"):
+                for item in dim_res.data.get(key) or []:
+                    available_cats.append(str(item))
+        if exp_rec.ok:
+            for key in ("by_category", "by_department"):
+                for item in exp_rec.output_payload.get(key) or []:
+                    if isinstance(item, dict) and item.get("name"):
+                        available_cats.append(str(item["name"]))
+
+        sim_target_cat = resolve_category_from_text(question, available_cats)
+        if sim_target_cat is not None:
+            signed_pct, direction = parse_signed_change_pct(question)
+            pct_val = str(signed_pct) if signed_pct is not None else ("15" if direction > 0 else "-15")
+            sim_rec = _run(
+                "simulate_change",
+                {
+                    "category": sim_target_cat,
+                    "change_pct": pct_val,
+                    "start_date": str(period.start_date),
+                    "end_date": str(period.end_date),
+                    "currency": ccy,
+                    "revenue_coefficient": "0.00",
+                },
+            )
+        else:
+            warnings.append(
+                "No specific expense category was mentioned in the prescriptive question; did not assume a default category."
+            )
 
     # 3. Deterministic verified answer template
     ev_ids = [tc.evidence_id for tc in tool_calls if tc.ok]
@@ -261,10 +288,22 @@ def answer_chat(
         if sim_rec and sim_rec.ok:
             sav = sim_rec.output_payload.get("direct_savings", "0.00")
             proj = sim_rec.output_payload.get("projected_profit", prof)
+            sim_cat_name = sim_rec.output_payload.get("category", sim_target_cat or "")
             det_answer = (
-                f"محاكاة التعديل للفترة {period.start_date}..{period.end_date} ({ccy}): "
+                f"محاكاة تعديل {sim_cat_name} للفترة {period.start_date}..{period.end_date} ({ccy}): "
                 f"الأثر المباشر {sav} {ccy} ليصل الربح المتوقع إلى {proj} {ccy} "
                 f"(افتراض revenue_coefficient = 0.00) [{sim_rec.evidence_id}]."
+            )
+        elif sim_target_cat is None:
+            avail_names = [
+                str(item["name"])
+                for item in (exp_rec.output_payload.get("by_category") or [])
+                if isinstance(item, dict) and item.get("name")
+            ][:6]
+            cats_hint = f" الفئات المتاحة: {', '.join(avail_names)}." if avail_names else ""
+            det_answer = (
+                f"صافي الربح الحالي للفترة {period.start_date}..{period.end_date} ({ccy}) هو {prof} {ccy} [{ov_rec.evidence_id}]. "
+                f"يرجى تحديد فئة المصروفات المستهدفة لتشغيل محاكاة دقيقة دون افتراض فئة تلقائيًا.{cats_hint}"
             )
         else:
             det_answer = f"صافي الربح الحالي للفترة {period.start_date}..{period.end_date} ({ccy}) هو {prof} {ccy} [{ov_rec.evidence_id}]."

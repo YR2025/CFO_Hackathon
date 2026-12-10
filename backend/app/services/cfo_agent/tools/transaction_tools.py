@@ -216,21 +216,24 @@ def search_transactions_tool(
 
     items = [_serialize_transaction_item(tx) for tx in rows]
     total_pages = max(1, math.ceil(total / args.page_size)) if total > 0 else 1
+    is_partial = total > len(items)
+    omitted_count = max(0, total - len(items))
 
     if total == 0:
         warnings.append(
             f"No {args.status} transactions matched the filter in {selected_currency}."
         )
-    elif total > args.page_size:
+    elif is_partial:
         warnings.append(
-            f"Showing page {args.page} of {total_pages} ({len(items)} of {total} matching transactions; "
-            f"page_size hard-capped at 25)."
+            f"INCOMPLETE RESULTS: Showing page {args.page} of {total_pages} ({len(items)} of {total} "
+            f"matching transactions; {omitted_count} not shown on this page; page_size hard-capped at 25)."
         )
 
     record_ids = [str(tx.id) for tx in rows]
     summary = (
         f"Transaction search ({selected_currency}, status={args.status}): "
-        f"{total} matched totaling {total_amount_str}; returning {len(items)} row(s) on page {args.page}."
+        f"{total} matched totaling {total_amount_str}; returning {len(items)} row(s) on page {args.page}"
+        + (f" of {total_pages} (partial view)." if is_partial else ".")
     )
 
     return ToolResult(
@@ -244,6 +247,9 @@ def search_transactions_tool(
             "currency": selected_currency,
             "status_filter": args.status,
             "total": total,
+            "returned_count": len(items),
+            "omitted_count": omitted_count,
+            "is_partial": is_partial,
             "page": args.page,
             "page_size": args.page_size,
             "total_pages": total_pages,

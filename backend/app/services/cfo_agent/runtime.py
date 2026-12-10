@@ -16,6 +16,7 @@ Execution flow:
 from __future__ import annotations
 
 from decimal import Decimal
+import json
 import time
 from typing import Any
 
@@ -29,13 +30,21 @@ from app.services.cfo_agent.contracts import (
     AgentActionEnvelope,
     CancelChecker,
     CFOAgentRunCreateRequest,
+    DecisionSpec,
+    PeriodWindow,
     ProgressCallback,
     RunResult,
     ToolRegistryProtocol,
     ToolResult,
+    VerifierEvent,
 )
 from app.services.cfo_agent.mock_tools import MockToolRegistry
-from app.services.cfo_agent.planner import build_phase_a_plan, compute_previous_period
+from app.services.cfo_agent.planner import (
+    build_phase_a_plan,
+    classify_objective_intents,
+    compute_previous_period,
+    resolve_category_from_text,
+)
 from app.services.cfo_agent.prompts import SHARED_SYSTEM_PROMPT, build_phase_b_user_prompt
 from app.services.cfo_agent.protocol import ProtocolFallbackRequired, invoke_local_llm_structured
 from app.services.cfo_agent.state import RuntimeStateManager
@@ -43,7 +52,7 @@ from app.services.cfo_agent.synthesizer import (
     extract_waterfall_items,
     synthesize_findings_and_recommendations,
 )
-from app.services.cfo_agent.verifier import extract_numeric_claims
+from app.services.cfo_agent.verifier import extract_numeric_claims, verify_text_against_evidence
 from app.services.local_ai.service import LocalAIService, get_local_ai_service
 
 
@@ -141,6 +150,90 @@ def _extract_prompt_numbers(request: CFOAgentRunCreateRequest) -> set[Decimal]:
     return nums
 
 
+def _pick_top_expense_increase_category(
+    cur_exp_res: ToolResult | None,
+    prev_exp_res: ToolResult | None,
+    wf_res: ToolResult | None = None,
+) -> str | None:
+    """Derive the category with the largest expense increase strictly from real tool data."""
+    if wf_res is not None and wf_res.ok:
+        negatives: list[tuple[str, Decimal]] = []
+        for item in wf_res.data.get("items") or []:
+            if (
+                isinstance(item, dict)
+                and item.get("type") == "delta"
+                and str(item.get("label", "")).lower() != "revenue"
+            ):
+                try:
+                    val = Decimal(str(item.get("value", "0")))
+                except Exception:
+                    continue
+                if val < Decimal("0"):
+                    negatives.append((str(item["label"]), val))
+        if negatives:
+            negatives.sort(key=lambda pair: (pair[1], pair[0]))
+            return negatives[0][0]
+
+    if cur_exp_res is not None and cur_exp_res.ok:
+        cur_map: dict[str, tuple[str, Decimal]] = {}
+        for item in cur_exp_res.data.get("by_category") or []:
+            if isinstance(item, dict) and item.get("name"):
+                try:
+                    cur_map[str(item["name"]).lower()] = (str(item["name"]), Decimal(str(item.get("amount", "0"))))
+                except Exception:
+                    continue
+
+        prev_map: dict[str, Decimal] = {}
+        if prev_exp_res is not None and prev_exp_res.ok:
+            for item in prev_exp_res.data.get("by_category") or []:
+                if isinstance(item, dict) and item.get("name"):
+                    try:
+                        prev_map[str(item["name"]).lower()] = Decimal(str(item.get("amount", "0")))
+                    except Exception:
+                        continue
+
+        if prev_map:
+            deltas: list[tuple[str, Decimal]] = []
+            for k, (canon, cur_val) in cur_map.items():
+                diff = cur_val - prev_map.get(k, Decimal("0"))
+                if diff > Decimal("0"):
+                    deltas.append((canon, diff))
+            if deltas:
+                deltas.sort(key=lambda pair: (-pair[1], pair[0]))
+                return deltas[0][0]
+
+        if cur_map:
+            top_cat = max(cur_map.values(), key=lambda pair: pair[1])
+            return top_cat[0]
+
+    return None
+
+
+def _collect_available_categories(
+    cur_exp_res: ToolResult | None,
+    dim_res: ToolResult | None = None,
+) -> list[str]:
+    names: list[str] = []
+    seen: set[str] = set()
+
+    def _add(val: Any) -> None:
+        cleaned = str(val or "").strip()
+        if cleaned and cleaned.lower() not in seen:
+            seen.add(cleaned.lower())
+            names.append(cleaned)
+
+    if cur_exp_res is not None and cur_exp_res.ok:
+        for key in ("by_category", "by_department"):
+            for item in cur_exp_res.data.get(key) or []:
+                if isinstance(item, dict):
+                    _add(item.get("name"))
+    if dim_res is not None and dim_res.ok:
+        for key in ("expense_categories", "departments", "categories"):
+            for item in dim_res.data.get(key) or []:
+                _add(item)
+    return names
+
+
 def run_agent(
     db: Session | None,
     ctx: TenantContext,
@@ -163,12 +256,9 @@ def run_agent(
     registry = resolve_tool_registry(tool_registry)
     local_ai = ai_service or get_local_ai_service()
 
-    period = request_period = None
-    period = state_period = None  # initialized below via state_mgr
-    from app.services.cfo_agent.contracts import PeriodWindow
-
     cur_period = PeriodWindow(start_date=request.start_date, end_date=request.end_date)
     prev_period = compute_previous_period(cur_period)
+    intent = classify_objective_intents(request)
 
     state_mgr = RuntimeStateManager(
         request=request,
@@ -180,8 +270,26 @@ def run_agent(
         on_progress=on_progress,
         should_cancel=should_cancel,
     )
-    plan_steps = build_phase_a_plan(request, prev_period)
+    plan_steps = build_phase_a_plan(request, prev_period, intent)
     state_mgr.register_plan(plan_steps)
+
+    executed_signatures: dict[tuple[str, str], ToolResult] = {}
+
+    def _call_once(step_idx: int, t_name: str, t_args: dict[str, Any]) -> ToolResult:
+        sig = (t_name, json.dumps(t_args, sort_keys=True, default=str))
+        if sig in executed_signatures:
+            return executed_signatures[sig]
+        res = _execute_and_record(
+            registry=registry,
+            state_mgr=state_mgr,
+            db=db,
+            ctx=ctx,
+            step_index=step_idx,
+            tool_name=t_name,
+            raw_args=t_args,
+        )
+        executed_signatures[sig] = res
+        return res
 
     # Determine whether local AI is enabled for this company
     use_local_ai = False
@@ -210,14 +318,10 @@ def run_agent(
         return state_mgr.mark_cancelled()
 
     state_mgr.start_step(1, plan_steps[0].title, plan_steps[0].rationale)
-    overview_res = _execute_and_record(
-        registry=registry,
-        state_mgr=state_mgr,
-        db=db,
-        ctx=ctx,
-        step_index=1,
-        tool_name="get_executive_overview",
-        raw_args={
+    overview_res = _call_once(
+        1,
+        "get_executive_overview",
+        {
             "start_date": str(cur_period.start_date),
             "end_date": str(cur_period.end_date),
             "currency": request.currency,
@@ -241,7 +345,7 @@ def run_agent(
         return state_mgr.mark_completed()
 
     # ------------------------------------------------------------------
-    # PHASE A — STEP 2: Period Comparison, Expense Breakdown, Budget Variance & Waterfall
+    # PHASE A — STEP 2: Intent-Aligned Deterministic Investigation
     # ------------------------------------------------------------------
     if state_mgr.is_cancelled():
         return state_mgr.mark_cancelled()
@@ -254,68 +358,284 @@ def run_agent(
         "period_b_end": str(cur_period.end_date),
         "currency": request.currency,
     }
-    phase_a_calls: list[tuple[str, dict[str, Any]]] = [
-        ("compare_periods", {**period_args_base, "metric_scope": "revenue"}),
-        ("compare_periods", {**period_args_base, "metric_scope": "expenses"}),
+    cur_period_args = {
+        "start_date": str(cur_period.start_date),
+        "end_date": str(cur_period.end_date),
+        "currency": request.currency,
+    }
+    prev_period_args = {
+        "start_date": str(prev_period.start_date),
+        "end_date": str(prev_period.end_date),
+        "currency": request.currency,
+    }
+
+    cur_exp_res: ToolResult | None = None
+    prev_exp_res: ToolResult | None = None
+    wf_res: ToolResult | None = None
+
+    has_specialized_intent = any(
         (
-            "get_expense_breakdown",
-            {"start_date": str(cur_period.start_date), "end_date": str(cur_period.end_date), "currency": request.currency},
-        ),
-        (
-            "get_expense_breakdown",
-            {"start_date": str(prev_period.start_date), "end_date": str(prev_period.end_date), "currency": request.currency},
-        ),
-        (
-            "get_budget_variance",
-            {"start_date": str(cur_period.start_date), "end_date": str(cur_period.end_date), "currency": request.currency},
-        ),
-        ("get_waterfall", period_args_base),
-    ]
-    for t_name, t_args in phase_a_calls:
+            intent.wants_cash_flow,
+            intent.wants_budget,
+            intent.wants_forecast,
+            intent.wants_risk,
+            intent.wants_scenario,
+            intent.wants_transactions,
+            intent.wants_expense_comparison,
+            intent.wants_pnl,
+        )
+    )
+
+    # A. Cash Flow + P&L investigation
+    if intent.wants_cash_flow:
         if state_mgr.is_cancelled():
             return state_mgr.mark_cancelled()
-        _execute_and_record(
-            registry=registry,
-            state_mgr=state_mgr,
-            db=db,
-            ctx=ctx,
-            step_index=2,
-            tool_name=t_name,
-            raw_args=t_args,
+        _call_once(2, "get_pnl_summary", cur_period_args)
+        if state_mgr.is_cancelled():
+            return state_mgr.mark_cancelled()
+        _call_once(2, "get_cash_flow_analysis", cur_period_args)
+        q_lower = request.objective.lower()
+        if any(tok in q_lower for tok in ("increasing", "decreasing", "growing", "drop", "change", "ارتفاع", "انخفاض")):
+            if state_mgr.is_cancelled():
+                return state_mgr.mark_cancelled()
+            _call_once(2, "compare_periods", {**period_args_base, "metric_scope": "profit"})
+    elif intent.wants_pnl:
+        if state_mgr.is_cancelled():
+            return state_mgr.mark_cancelled()
+        _call_once(2, "get_pnl_summary", cur_period_args)
+
+    # B. Budget Variance investigation
+    if intent.wants_budget:
+        if state_mgr.is_cancelled():
+            return state_mgr.mark_cancelled()
+        _call_once(2, "get_budget_variance", cur_period_args)
+
+    # C. Forecast & Risk investigation (multi-month history ending at cur_period.end_date)
+    if intent.wants_forecast:
+        if state_mgr.is_cancelled():
+            return state_mgr.mark_cancelled()
+        _call_once(
+            2,
+            "forecast",
+            {
+                "metric": intent.forecast_metric,
+                "horizon": intent.forecast_horizon,
+                "end_date": str(cur_period.end_date),
+                "currency": request.currency,
+            },
         )
-    state_mgr.complete_step(2, "Completed period comparisons, expense breakdown, budget variance, and profit waterfall.")
+    if intent.wants_risk:
+        if state_mgr.is_cancelled():
+            return state_mgr.mark_cancelled()
+        _call_once(
+            2,
+            "monte_carlo",
+            {
+                "end_date": str(cur_period.end_date),
+                "currency": request.currency,
+                "n": 5000,
+                "seed": 42,
+            },
+        )
+
+    # D. Expense Comparison / Profit Drop diagnostic investigation
+    if intent.wants_expense_comparison:
+        if state_mgr.is_cancelled():
+            return state_mgr.mark_cancelled()
+        cur_exp_res = _call_once(2, "get_expense_breakdown", cur_period_args)
+        if state_mgr.is_cancelled():
+            return state_mgr.mark_cancelled()
+        prev_exp_res = _call_once(2, "get_expense_breakdown", prev_period_args)
+        if state_mgr.is_cancelled():
+            return state_mgr.mark_cancelled()
+        _call_once(2, "compare_periods", {**period_args_base, "metric_scope": "expenses"})
+        if state_mgr.is_cancelled():
+            return state_mgr.mark_cancelled()
+        wf_res = _call_once(2, "get_waterfall", period_args_base)
+
+        q_lower = request.objective.lower()
+        if any(k in q_lower for k in ("revenue", "profit", "growing faster", "drop", "declined", "ربح", "إيراد")):
+            if state_mgr.is_cancelled():
+                return state_mgr.mark_cancelled()
+            _call_once(2, "compare_periods", {**period_args_base, "metric_scope": "revenue"})
+            if state_mgr.is_cancelled():
+                return state_mgr.mark_cancelled()
+            _call_once(2, "get_budget_variance", cur_period_args)
+        else:
+            top_inc_cat = _pick_top_expense_increase_category(cur_exp_res, prev_exp_res, wf_res)
+            if top_inc_cat is not None and not state_mgr.is_cancelled():
+                _call_once(2, "compare_periods", {**period_args_base, "metric_scope": top_inc_cat})
+
+    # E. Unusual Expense / Transaction Search drill-down
+    if intent.wants_transactions:
+        if cur_exp_res is None:
+            if state_mgr.is_cancelled():
+                return state_mgr.mark_cancelled()
+            cur_exp_res = _call_once(2, "get_expense_breakdown", cur_period_args)
+        if prev_exp_res is None:
+            if state_mgr.is_cancelled():
+                return state_mgr.mark_cancelled()
+            prev_exp_res = _call_once(2, "get_expense_breakdown", prev_period_args)
+        if wf_res is None:
+            if state_mgr.is_cancelled():
+                return state_mgr.mark_cancelled()
+            wf_res = _call_once(2, "get_waterfall", period_args_base)
+
+        avail_cats = _collect_available_categories(cur_exp_res)
+        target_tx_cat = resolve_category_from_text(request.objective, avail_cats)
+        if target_tx_cat is None:
+            target_tx_cat = _pick_top_expense_increase_category(cur_exp_res, prev_exp_res, wf_res)
+
+        if target_tx_cat is not None and not state_mgr.is_cancelled():
+            _call_once(
+                2,
+                "spc_check",
+                {
+                    "category": target_tx_cat,
+                    "end_date": str(cur_period.end_date),
+                    "currency": request.currency,
+                },
+            )
+            if state_mgr.is_cancelled():
+                return state_mgr.mark_cancelled()
+            _call_once(
+                2,
+                "search_transactions",
+                {
+                    "start_date": str(cur_period.start_date),
+                    "end_date": str(cur_period.end_date),
+                    "currency": request.currency,
+                    "type": "expense",
+                    "category": target_tx_cat,
+                    "sort_by": "amount",
+                    "sort_dir": "desc",
+                    "page_size": 10,
+                },
+            )
+        elif not state_mgr.is_cancelled():
+            _call_once(
+                2,
+                "search_transactions",
+                {
+                    "start_date": str(cur_period.start_date),
+                    "end_date": str(cur_period.end_date),
+                    "currency": request.currency,
+                    "type": "expense",
+                    "sort_by": "amount",
+                    "sort_dir": "desc",
+                    "page_size": 10,
+                },
+            )
+
+    # F. Context tools for structured decisions (Boardroom needs revenue delta, budget variance, waterfall)
+    if intent.wants_scenario and request.decision is not None:
+        if not state_mgr.is_cancelled():
+            _call_once(2, "compare_periods", {**period_args_base, "metric_scope": "revenue"})
+        if not state_mgr.is_cancelled():
+            _call_once(2, "get_budget_variance", cur_period_args)
+        if not state_mgr.is_cancelled():
+            wf_res = _call_once(2, "get_waterfall", period_args_base)
+
+    # G. General executive overview / default diagnostic baseline when no specialized intent matched
+    if not has_specialized_intent:
+        for t_name, t_args in (
+            ("compare_periods", {**period_args_base, "metric_scope": "revenue"}),
+            ("compare_periods", {**period_args_base, "metric_scope": "expenses"}),
+            ("get_expense_breakdown", cur_period_args),
+            ("get_expense_breakdown", prev_period_args),
+            ("get_budget_variance", cur_period_args),
+            ("get_waterfall", period_args_base),
+        ):
+            if state_mgr.is_cancelled():
+                return state_mgr.mark_cancelled()
+            _call_once(2, t_name, t_args)
+
+    state_mgr.complete_step(2, f"Completed targeted investigation for intents: {', '.join(intent.intents)}.")
 
     next_step_idx = 3
+    effective_decision: DecisionSpec | None = request.decision
+    scenario_clarification_needed = False
 
     # ------------------------------------------------------------------
-    # PHASE A — STEP 3 (Optional): Decision Simulation
+    # PHASE A — STEP 3 (Optional): Scenario / What-If / Decision Simulation
     # ------------------------------------------------------------------
-    if request.decision is not None:
+    if intent.wants_scenario:
         if state_mgr.is_cancelled():
             return state_mgr.mark_cancelled()
         sim_step = next((s for s in plan_steps if s.step_index == next_step_idx), None)
         state_mgr.start_step(
             next_step_idx,
-            sim_step.title if sim_step else "Simulate Decision",
+            sim_step.title if sim_step else "Scenario & Decision Simulation",
             sim_step.rationale if sim_step else None,
         )
-        _execute_and_record(
-            registry=registry,
-            state_mgr=state_mgr,
-            db=db,
-            ctx=ctx,
-            step_index=next_step_idx,
-            tool_name="simulate_change",
-            raw_args={
-                "category": request.decision.category,
-                "change_pct": str(request.decision.change_pct),
-                "start_date": str(cur_period.start_date),
-                "end_date": str(cur_period.end_date),
-                "currency": request.currency,
-                "revenue_coefficient": "0.00",
-            },
-        )
-        state_mgr.complete_step(next_step_idx, "Completed deterministic decision simulation.")
+
+        if request.decision is not None:
+            _call_once(
+                next_step_idx,
+                "simulate_change",
+                {
+                    "category": request.decision.category,
+                    "change_pct": str(request.decision.change_pct),
+                    "start_date": str(cur_period.start_date),
+                    "end_date": str(cur_period.end_date),
+                    "currency": request.currency,
+                    "revenue_coefficient": "0.00",
+                },
+            )
+            state_mgr.complete_step(next_step_idx, "Completed deterministic decision simulation.")
+        else:
+            # Resolve category dynamically from actual company data — never assume Marketing!
+            if cur_exp_res is None:
+                cur_exp_res = _call_once(next_step_idx, "get_expense_breakdown", cur_period_args)
+            avail_cats = _collect_available_categories(cur_exp_res)
+            matched_cat = resolve_category_from_text(request.objective, avail_cats)
+
+            if matched_cat is not None and intent.scenario_change_pct is not None:
+                sim_pct = intent.scenario_change_pct
+                _call_once(
+                    next_step_idx,
+                    "simulate_change",
+                    {
+                        "category": matched_cat,
+                        "change_pct": str(sim_pct),
+                        "start_date": str(cur_period.start_date),
+                        "end_date": str(cur_period.end_date),
+                        "currency": request.currency,
+                        "revenue_coefficient": "0.00",
+                    },
+                )
+                if Decimal("-100") <= sim_pct <= Decimal("100"):
+                    effective_decision = DecisionSpec(category=matched_cat, change_pct=sim_pct)
+
+                # When natural-language what-if asks about Marketing or Salaries, also run multi-lever what_if
+                if intent.explicit_what_if and matched_cat.lower() in ("marketing", "salaries"):
+                    wi_args: dict[str, Any] = {
+                        "start_date": str(cur_period.start_date),
+                        "end_date": str(cur_period.end_date),
+                        "currency": request.currency,
+                        "revenue_coefficient": "1.6",
+                    }
+                    if matched_cat.lower() == "marketing":
+                        wi_args["marketing_change_pct"] = str(sim_pct)
+                    else:
+                        wi_args["salaries_change_pct"] = str(sim_pct)
+                    _call_once(next_step_idx, "what_if", wi_args)
+
+                state_mgr.complete_step(
+                    next_step_idx,
+                    f"Completed scenario simulation for {matched_cat} ({sim_pct}%).",
+                )
+            else:
+                # Generic scenario without a target category: run general sensitivity, NEVER invent Marketing
+                scenario_clarification_needed = True
+                state_mgr.add_warning(
+                    "Scenario question did not specify a target expense category; ran general sensitivity analysis instead of assuming a category."
+                )
+                _call_once(next_step_idx, "sensitivity", cur_period_args)
+                state_mgr.complete_step(
+                    next_step_idx,
+                    "Ran general sensitivity analysis because no specific category was named.",
+                )
         next_step_idx += 1
 
     # ------------------------------------------------------------------
@@ -332,6 +652,7 @@ def run_agent(
         synth_step.rationale if synth_step else None,
     )
 
+    phase_b_conclude: AgentActionEnvelope | None = None
     if use_local_ai and state_mgr.can_call_tool() and not state_mgr.is_timed_out():
         # Bounded loop: at most remaining tool budget (cap at 2 extra turns to preserve time for Boardroom)
         max_phase_b_turns = min(2, max(0, state_mgr.state.max_tool_calls - state_mgr.state.tool_call_count))
@@ -377,24 +698,16 @@ def run_agent(
                     break
                 safe_args = dict(envelope.tool_args)
                 safe_args.setdefault("currency", request.currency)
-                _execute_and_record(
-                    registry=registry,
-                    state_mgr=state_mgr,
-                    db=db,
-                    ctx=ctx,
-                    step_index=synth_step_idx,
-                    tool_name=t_name,
-                    raw_args=safe_args,
-                )
+                _call_once(synth_step_idx, t_name, safe_args)
             elif envelope.action == "abstain":
                 missing_str = ", ".join(envelope.missing) if envelope.missing else "البيانات المطلوبة"
                 state_mgr.add_warning(f"Model abstained due to missing data: {missing_str}")
                 break
             else:
-                # conclude
+                phase_b_conclude = envelope
                 break
 
-    # Deterministic waterfall + evidence-backed findings & recommendations
+    # Deterministic waterfall + evidence-backed findings & recommendations across ALL executed tools
     waterfall_items, _wf_eid = extract_waterfall_items(state_mgr.state.tool_calls)
     state_mgr.state.waterfall = waterfall_items
     findings, recommendations, exec_summary = synthesize_findings_and_recommendations(
@@ -403,8 +716,82 @@ def run_agent(
         previous_period=prev_period,
         tool_calls=state_mgr.state.tool_calls,
         waterfall=waterfall_items,
-        decision=request.decision,
+        decision=effective_decision,
+        scenario_clarification_needed=scenario_clarification_needed,
     )
+
+    # Incorporate verified Phase B LLM `conclude` outputs instead of discarding them
+    if phase_b_conclude is not None:
+        all_ok_eids = [tc.evidence_id for tc in state_mgr.state.tool_calls if tc.ok]
+        if phase_b_conclude.executive_summary and phase_b_conclude.executive_summary.strip():
+            llm_summary = phase_b_conclude.executive_summary.strip()
+            ok_sum, sum_errs = verify_text_against_evidence(
+                text=llm_summary,
+                evidence_ids=all_ok_eids,
+                evidence_map=state_mgr.evidence_map,
+                ignored_numbers=ignored_prompt_numbers,
+            )
+            if ok_sum:
+                if llm_summary not in exec_summary:
+                    exec_summary = f"{llm_summary} | {exec_summary}"
+            else:
+                state_mgr.state.verifier_events.append(
+                    VerifierEvent(
+                        role="phase_b",
+                        original_text=llm_summary,
+                        errors=sum_errs,
+                        replaced_with=exec_summary,
+                    )
+                )
+
+        existing_finding_keys = {(f.category.lower(), f.title.lower()) for f in findings}
+        for llm_f in phase_b_conclude.findings:
+            cited = [eid for eid in llm_f.evidence_ids if eid in state_mgr.evidence_map]
+            if not cited:
+                state_mgr.state.verifier_events.append(
+                    VerifierEvent(
+                        role="phase_b",
+                        original_text=llm_f.detail,
+                        errors=["Phase B finding cited no valid evidence_ids."],
+                        replaced_with="DROPPED",
+                    )
+                )
+                continue
+            ok_f, f_errs = verify_text_against_evidence(
+                text=llm_f.detail,
+                evidence_ids=cited,
+                evidence_map=state_mgr.evidence_map,
+                ignored_numbers=ignored_prompt_numbers,
+            )
+            if ok_f:
+                key = (llm_f.category.lower(), llm_f.title.lower())
+                if key not in existing_finding_keys:
+                    findings.append(llm_f.model_copy(update={"evidence_ids": cited}))
+                    existing_finding_keys.add(key)
+            else:
+                state_mgr.state.verifier_events.append(
+                    VerifierEvent(
+                        role="phase_b",
+                        original_text=llm_f.detail,
+                        errors=f_errs,
+                        replaced_with="DROPPED",
+                    )
+                )
+
+        existing_rec_keys = {(r.action_type.lower(), r.title.lower()) for r in recommendations}
+        for llm_r in phase_b_conclude.recommendations:
+            rec_key = (llm_r.action_type.lower(), llm_r.title.lower())
+            if rec_key not in existing_rec_keys:
+                safe_idx = (
+                    llm_r.finding_index
+                    if llm_r.finding_index is not None and 0 <= llm_r.finding_index < len(findings)
+                    else None
+                )
+                recommendations.append(
+                    llm_r.model_copy(update={"requires_approval": True, "finding_index": safe_idx})
+                )
+                existing_rec_keys.add(rec_key)
+
     state_mgr.state.findings = findings
     state_mgr.state.recommendations = recommendations
     state_mgr.state.executive_summary = exec_summary
@@ -430,7 +817,7 @@ def run_agent(
         company_id=ctx.company.id,
         ai_service=local_ai,
         use_local_ai=use_local_ai,
-        decision=request.decision,
+        decision=effective_decision,
         ignored_prompt_numbers=ignored_prompt_numbers,
         enable_round_2=False,  # Round 1 mandatory; Round 2 kept optional for 8 GB latency safety
     )

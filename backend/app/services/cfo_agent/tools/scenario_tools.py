@@ -343,27 +343,38 @@ def budget_optimize_tool(
             ],
         )
 
+    ranked_channels = sorted(channels, key=lambda c: c.return_per_unit, reverse=True)
     alloc: dict[str, Decimal] = {ch.name: d_quant(ch.low) for ch in channels}
-    marginal_channel: BudgetChannelSpec | None = None
 
-    for ch in sorted(channels, key=lambda c: c.return_per_unit, reverse=True):
+    for ch in ranked_channels:
         if ch.return_per_unit <= ZERO or left <= ZERO:
             break
-        room = d_quant(d_quant(ch.high) - d_quant(ch.low))
+        room = d_quant(d_quant(ch.high) - alloc[ch.name])
         add = min(room, left)
         if add > ZERO:
             alloc[ch.name] = d_quant(alloc[ch.name] + add)
             left = d_quant(left - add)
-            marginal_channel = ch
 
     allocated_total = d_quant(sum(alloc.values(), ZERO))
     expected_return = d_quant(
         sum((alloc[ch.name] * ch.return_per_unit for ch in channels), ZERO)
     )
-    # Shadow price of the budget constraint: return_per_unit of marginal channel if budget binds
+
+    # Right-hand shadow price of the budget constraint: marginal return of +1 additional
+    # unit of budget goes to the highest-return positive channel that still has headroom
+    # (`allocated < high`). Saturated upper-bound channels cannot accept additional budget.
+    marginal_channel: BudgetChannelSpec | None = None
+    if left == ZERO:
+        for ch in ranked_channels:
+            if ch.return_per_unit <= ZERO:
+                break
+            if alloc[ch.name] < d_quant(ch.high):
+                marginal_channel = ch
+                break
+
     shadow_price = (
         d_quant(marginal_channel.return_per_unit)
-        if (left == ZERO and marginal_channel is not None)
+        if marginal_channel is not None
         else ZERO
     )
 
@@ -380,6 +391,11 @@ def budget_optimize_tool(
         warnings.append(
             f"Unallocated surplus of {d_str(left)} remains because total budget ({d_str(total)}) "
             f"exceeds maximum positive-return capacity ({d_str(max_capacity)}); shadow price is 0.00."
+        )
+    elif marginal_channel is None:
+        warnings.append(
+            "All positive-return channels are at their upper bounds; additional budget beyond "
+            f"{d_str(total)} yields 0.00 marginal return (shadow price is 0.00)."
         )
 
     channel_rows = [
