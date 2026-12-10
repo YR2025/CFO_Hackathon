@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect as sa_inspect, text
 
-from app.api.v1 import analytics, auth, companies, data_management, data_sources, local_ai, reports, transactions
+from app.api.v1 import analytics, auth, cfo_agent, companies, data_management, data_sources, local_ai, reports, transactions
 from app.core.config import get_settings
 from app.core.database import SessionLocal, engine
 from app.core.logging import configure_logging
@@ -121,3 +121,4 @@ app.include_router(data_sources.router, prefix=prefix)
 app.include_router(data_management.router, prefix=prefix)
 app.include_router(local_ai.router, prefix=prefix)
 app.include_router(reports.router, prefix=prefix)
+app.include_router(cfo_agent.router, prefix=prefix)
