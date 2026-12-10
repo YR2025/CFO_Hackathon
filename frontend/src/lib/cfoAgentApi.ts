@@ -279,52 +279,6 @@ export function createCfoAgentClient(deps: CfoAgentClientDeps) {
         `/runs/${encodeURIComponent(runId)}/evidence/${encodeURIComponent(evidenceId)}`
       ),
 
-    downloadRunReport: async (runId: string): Promise<{ blob: Blob; filename: string }> => {
-      const headers = buildHeaders(undefined, false);
-      const url = `${deps.getBaseUrl()}/cfo-agent/runs/${encodeURIComponent(runId)}/report`;
-
-      let res: Response;
-      try {
-        res = await execFetch(url, { headers });
-      } catch (networkErr) {
-        throw new CFOAgentApiError(
-          0,
-          networkErr instanceof Error ? networkErr.message : "Network request failed",
-          { code: "network" }
-        );
-      }
-
-      if (!res.ok) {
-        const contentType = res.headers.get("content-type") || "";
-        let parsedBody: unknown = null;
-        if (contentType.includes("application/json")) {
-          try {
-            parsedBody = await res.json();
-          } catch {
-            parsedBody = null;
-          }
-        } else {
-          try {
-            parsedBody = await res.text();
-          } catch {
-            parsedBody = null;
-          }
-        }
-        const { detail, reasons } = parseApiErrorDetail(parsedBody, res.status);
-        throw new CFOAgentApiError(res.status, detail, { reasons, rawBody: parsedBody });
-      }
-
-      const blob = await res.blob();
-      if (blob.size === 0) {
-        throw new CFOAgentApiError(500, "Generated executive PDF report is empty.");
-      }
-
-      const disposition = res.headers.get("content-disposition") || "";
-      const match = disposition.match(/filename="?([^";]+)"?/i);
-      const filename = match ? match[1] : `smartledger_cfo_agent_run_${runId}.pdf`;
-      return { blob, filename };
-    },
-
     sendChat: (payload: CFOAgentChatRequest) =>
       requestJson<ChatResponse>("/chat", {
         method: "POST",
@@ -358,8 +312,12 @@ export function createCfoAgentClient(deps: CfoAgentClientDeps) {
       });
     },
 
-    getInsights: (params?: { start_date?: string; end_date?: string; currency?: string }) =>
-      requestJson<CFOAgentInsightsResponse>(`/insights${buildQuery(params)}`),
+    getInsights: (params?: {
+      start_date?: string;
+      end_date?: string;
+      currency?: string;
+      lang?: "en" | "ar";
+    }) => requestJson<CFOAgentInsightsResponse>(`/insights${buildQuery(params)}`),
 
     listApprovals: (params?: {
       status?: CFOAgentApprovalStatus;
@@ -387,17 +345,6 @@ export function createCfoAgentClient(deps: CfoAgentClientDeps) {
       );
     },
   };
-}
-
-export function triggerBlobDownload(blob: Blob, filename: string): void {
-  const objectUrl = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = objectUrl;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(objectUrl);
 }
 
 export const cfoAgentApi = createCfoAgentClient({

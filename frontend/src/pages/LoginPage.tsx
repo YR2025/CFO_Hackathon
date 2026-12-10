@@ -1,7 +1,39 @@
 import React, { useState } from "react";
 import { ShieldCheck, Database, Calculator, ArrowRight } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { ApiError } from "../lib/api";
+import { ApiError, formatApiErrorDetail } from "../lib/api";
+
+export function formatAuthError(err: unknown, fallbackMessage: string): string {
+  const apiErr =
+    err instanceof ApiError
+      ? { status: err.status, detail: err.detail }
+      : err &&
+          typeof err === "object" &&
+          "status" in err &&
+          "detail" in err &&
+          typeof (err as { status: unknown }).status === "number" &&
+          typeof (err as { detail: unknown }).detail === "string"
+        ? {
+            status: (err as { status: number }).status,
+            detail: (err as { detail: string }).detail,
+          }
+        : null;
+
+  if (apiErr) {
+    const raw = apiErr.detail.trim();
+    if (!raw) return fallbackMessage;
+    if (raw.startsWith("[") || raw.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(raw);
+        return formatApiErrorDetail({ detail: parsed }, apiErr.status);
+      } catch {
+        return raw;
+      }
+    }
+    return raw;
+  }
+  return fallbackMessage;
+}
 
 export const LoginPage: React.FC = () => {
   const { login, register, demoLogin } = useAuth();
@@ -31,7 +63,7 @@ export const LoginPage: React.FC = () => {
         });
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Authentication failed. Please check your credentials.");
+      setError(formatAuthError(err, "Authentication failed. Please check your credentials."));
     } finally {
       setSubmitting(false);
     }
@@ -43,7 +75,7 @@ export const LoginPage: React.FC = () => {
     try {
       await demoLogin();
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : "Unable to launch demo environment.");
+      setError(formatAuthError(err, "Unable to launch demo environment."));
     } finally {
       setSubmitting(false);
     }
@@ -126,7 +158,7 @@ export const LoginPage: React.FC = () => {
           </div>
 
           {error && (
-            <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+            <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
               {error}
             </div>
           )}

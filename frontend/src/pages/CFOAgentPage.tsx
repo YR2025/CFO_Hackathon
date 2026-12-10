@@ -31,6 +31,7 @@ import { FindingsPanel } from "../components/cfo_agent/FindingsPanel";
 import { InsightsCard } from "../components/cfo_agent/InsightsCard";
 import { ObjectiveLauncher } from "../components/cfo_agent/ObjectiveLauncher";
 import { RecommendationsApprovalQueue } from "../components/cfo_agent/RecommendationsApprovalQueue";
+import { RegisteredToolsSummary } from "../components/cfo_agent/RegisteredToolsSummary";
 import { ReportPreview } from "../components/cfo_agent/ReportPreview";
 import { RunHistoryList } from "../components/cfo_agent/RunHistoryList";
 import { ScenarioLab } from "../components/cfo_agent/ScenarioLab";
@@ -52,7 +53,6 @@ import { api, ApiError } from "../lib/api";
 import {
   cfoAgentApi,
   formatUserFriendlyError,
-  triggerBlobDownload,
 } from "../lib/cfoAgentApi";
 import { formatCurrency, formatDateTime, formatPercent } from "../lib/format";
 import type {
@@ -116,6 +116,8 @@ export const CFOAgentPage: React.FC = () => {
 
   // Tools catalog
   const [tools, setTools] = useState<CFOAgentToolDescriptor[]>([]);
+  const [toolsLoading, setToolsLoading] = useState(false);
+  const [toolsError, setToolsError] = useState<string | null>(null);
 
   // Runs & Selected Run Detail
   const [runs, setRuns] = useState<CFOAgentRunSummary[]>([]);
@@ -169,10 +171,6 @@ export const CFOAgentPage: React.FC = () => {
   const [scenarioRunning, setScenarioRunning] = useState(false);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
   const [scenarioResult, setScenarioResult] = useState<ToolResult | null>(null);
-
-  // PDF Report
-  const [reportDownloading, setReportDownloading] = useState(false);
-  const [reportError, setReportError] = useState<string | null>(null);
 
   // Generation guards & latest-state refs for stale-response protection (H-3 / H-4)
   const companyGuardRef = useRef(createRequestGuard());
@@ -472,18 +470,32 @@ export const CFOAgentPage: React.FC = () => {
   const loadToolsAndHealth = useCallback(async () => {
     if (!companyId) return;
     const companyToken = companyGuardRef.current.current();
+    setToolsLoading(true);
+    setToolsError(null);
     try {
-      const [toolList, health] = await Promise.all([
-        cfoAgentApi.listTools().catch(() => [] as CFOAgentToolDescriptor[]),
-        api.getLocalAIHealth().catch(() => null),
+      const [toolsRes, healthRes] = await Promise.allSettled([
+        cfoAgentApi.listTools(),
+        api.getLocalAIHealth(),
       ]);
       if (!companyGuardRef.current.isCurrent(companyToken)) {
         return;
       }
-      setTools(toolList);
-      setAiHealth(health);
-    } catch {
-      // Non-fatal metadata fetch
+      if (toolsRes.status === "fulfilled") {
+        setTools(toolsRes.value);
+        setToolsError(null);
+      } else {
+        setTools([]);
+        setToolsError(formatUserFriendlyError(toolsRes.reason));
+      }
+      if (healthRes.status === "fulfilled") {
+        setAiHealth(healthRes.value);
+      } else {
+        setAiHealth(null);
+      }
+    } finally {
+      if (companyGuardRef.current.isCurrent(companyToken)) {
+        setToolsLoading(false);
+      }
     }
   }, [companyId]);
 
@@ -531,6 +543,9 @@ export const CFOAgentPage: React.FC = () => {
     // Reset all loading flags so switching companies mid-request never leaves stuck spinners
     setOverviewLoading(false);
     setInsightsLoading(false);
+    setToolsLoading(false);
+    setToolsError(null);
+    setTools([]);
     setRunsLoading(false);
     setRunLoading(false);
     setCreateRunSubmitting(false);
@@ -542,7 +557,6 @@ export const CFOAgentPage: React.FC = () => {
     setChatLoading(false);
     setChatSending(false);
     setScenarioRunning(false);
-    setReportDownloading(false);
 
     setSelectedRunId(null);
     selectedRunIdRef.current = null;
@@ -564,7 +578,6 @@ export const CFOAgentPage: React.FC = () => {
     setApprovalsState(EMPTY_APPROVALS_STATE);
     approvalsStateRef.current = EMPTY_APPROVALS_STATE;
     setApprovalDecisionError(null);
-    setReportError(null);
     setEvidenceTarget(null);
     setEvidenceData(null);
     setEvidenceError(null);
@@ -710,7 +723,6 @@ export const CFOAgentPage: React.FC = () => {
     }
     setSelectedRunId(runId);
     selectedRunIdRef.current = runId;
-    setReportError(null);
     await loadRunDetail(runId);
   };
 
@@ -844,25 +856,6 @@ export const CFOAgentPage: React.FC = () => {
     } finally {
       if (companyGuardRef.current.isCurrent(companyToken)) {
         setSubmittingApprovalId(null);
-      }
-    }
-  };
-
-  const handleDownloadPdf = async (runId: string) => {
-    const companyToken = companyGuardRef.current.current();
-    setReportDownloading(true);
-    setReportError(null);
-    try {
-      const { blob, filename } = await cfoAgentApi.downloadRunReport(runId);
-      if (!companyGuardRef.current.isCurrent(companyToken)) return;
-      triggerBlobDownload(blob, filename);
-    } catch (err) {
-      if (companyGuardRef.current.isCurrent(companyToken)) {
-        setReportError(formatUserFriendlyError(err));
-      }
-    } finally {
-      if (companyGuardRef.current.isCurrent(companyToken)) {
-        setReportDownloading(false);
       }
     }
   };
@@ -1045,6 +1038,14 @@ export const CFOAgentPage: React.FC = () => {
             )}
           </section>
 
+          {/* Registered Canonical Tools Summary (dynamic from GET /cfo-agent/tools) */}
+          <RegisteredToolsSummary
+            tools={tools}
+            loading={toolsLoading}
+            error={toolsError}
+            onRetry={() => void loadToolsAndHealth()}
+          />
+
           {/* Insights + Pending Approvals */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <div className="lg:col-span-2">
@@ -1200,6 +1201,23 @@ export const CFOAgentPage: React.FC = () => {
 
               {selectedRun && (
                 <>
+                  {selectedRun.status === "completed" && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3">
+                      <div className="text-xs text-emerald-900">
+                        <span className="font-semibold">Investigation completed.</span> Explore all
+                        7 verified sections in the interactive Executive Report.
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("report")}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-navy-800"
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                        Open Executive Report
+                      </button>
+                    </div>
+                  )}
+
                   <WaterfallChart
                     items={selectedRun.waterfall}
                     currency={selectedRun.currency}
@@ -1312,13 +1330,12 @@ export const CFOAgentPage: React.FC = () => {
         />
       )}
 
-      {/* TAB 6: Executive PDF Report */}
+      {/* TAB 6: Interactive Executive Report */}
       {activeTab === "report" && (
         <ReportPreview
           run={selectedRun}
-          downloading={reportDownloading}
-          downloadError={reportError}
-          onDownloadPdf={handleDownloadPdf}
+          companyName={activeCompany.name}
+          onOpenEvidence={handleOpenEvidence}
         />
       )}
 

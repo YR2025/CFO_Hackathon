@@ -57,9 +57,13 @@ const SIMULATED_EVIDENCE_SOURCES = new Set<string>([
   "budget_optimize",
 ]);
 
-const ESTIMATED_EVIDENCE_SOURCES = new Set<string>(["holt_forecast", "roi_analysis"]);
+const ESTIMATED_EVIDENCE_SOURCES = new Set<string>(["holt_forecast", "forecast", "roi_analysis"]);
 
 const ACTUAL_EVIDENCE_SOURCES = new Set<string>([
+  "analytics_overview",
+  "analytics_revenue",
+  "analytics_expenses",
+  "analytics_cash_flow",
   "executive_overview",
   "overview",
   "revenue_breakdown",
@@ -69,10 +73,13 @@ const ACTUAL_EVIDENCE_SOURCES = new Set<string>([
   "budget_variance",
   "budget_vs_actual",
   "pnl_summary",
+  "pnl_report",
   "profit_and_loss",
   "transactions",
+  "transactions_search",
   "transaction_detail",
   "company_dimensions",
+  "dimensions",
   "data_quality",
   "period_comparison",
   "profit_waterfall",
@@ -215,22 +222,21 @@ export function classifyChatTurnResultType(turn: {
     return null;
   }
 
-  const sources = turn.evidence
-    .map((ev) => (ev.source_type || "").trim().toLowerCase())
-    .filter(Boolean);
-  if (sources.length === 0) {
+  const normalizedSources = turn.evidence.map((ev) => (ev.source_type || "").trim().toLowerCase());
+  const nonEmptySources = normalizedSources.filter(Boolean);
+  if (nonEmptySources.length === 0) {
     return null;
   }
 
-  if (sources.some((s) => SIMULATED_EVIDENCE_SOURCES.has(s))) {
+  if (nonEmptySources.some((s) => SIMULATED_EVIDENCE_SOURCES.has(s))) {
     return "simulated";
   }
-  if (sources.some((s) => ESTIMATED_EVIDENCE_SOURCES.has(s))) {
+  if (nonEmptySources.some((s) => ESTIMATED_EVIDENCE_SOURCES.has(s))) {
     return "estimated";
   }
   if (
     turn.question_type !== "prescriptive" &&
-    sources.every((s) => ACTUAL_EVIDENCE_SOURCES.has(s))
+    normalizedSources.every((s) => s !== "" && ACTUAL_EVIDENCE_SOURCES.has(s))
   ) {
     return "actual";
   }

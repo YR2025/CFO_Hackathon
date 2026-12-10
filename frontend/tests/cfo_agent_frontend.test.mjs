@@ -5,14 +5,14 @@
  *   node --test frontend/tests/cfo_agent_frontend.test.mjs
  *
  * Covers:
- *  1. CFO Agent API client (all 14 endpoints, auth/company headers, strict payloads)
+ *  1. CFO Agent API client (all 13 active endpoints, auth/company headers, strict payloads)
  *  2. Run creation & status handling (202, date window validation, polling lifecycle)
  *  3. Investigation progress display (running, completed, failed, cancelled, deterministic_fallback)
  *  4. Findings & evidence rendering (FindingsPanel + EvidenceDrawer)
  *  5. Chat submission & history (ChatPanel, abstention, viewer RBAC, loading/error)
  *  6. Scenario execution (8 supported types, simulate_change exclusion, infeasible handling)
  *  7. Approval authorization & decision handling (RBAC gating, 403/409, execution_result)
- *  8. PDF report download & ReportPreview states
+ *  8. Interactive 7-Section Executive Report (EN + AR RTL, zero PDF artifacts)
  *  9. API error handling (401, 403, 404, 409, 422, 500, network errors)
  * 10. Empty & loading states + Waterfall math parity
  */
@@ -22,6 +22,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import {
+  ApiError,
+  formatApiErrorDetail,
+} from "../src/lib/api.ts";
 import {
   CFOAgentApiError,
   createCfoAgentClient,
@@ -55,6 +59,17 @@ import {
   createRequestGuard,
   createRunPollingController,
 } from "../src/components/cfo_agent/asyncControllers.ts";
+import {
+  BREADCRUMB_MAP,
+  DATE_RANGE_STORAGE_KEY,
+  DEFAULT_DATE_RANGE,
+  applyDraftDateRange,
+  createDraftDateRange,
+  getBreadcrumbLabel,
+  loadPersistedDateRange,
+  savePersistedDateRange,
+  validateCustomDateRange,
+} from "../src/lib/dateRange.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND_DIR = path.resolve(__dirname, "..");
@@ -82,7 +97,9 @@ await esbuild.build({
       export { InsightsCard } from "./src/components/cfo_agent/InsightsCard.tsx";
       export { ChatPanel } from "./src/components/cfo_agent/ChatPanel.tsx";
       export { ScenarioLab, SUPPORTED_SCENARIOS } from "./src/components/cfo_agent/ScenarioLab.tsx";
-      export { ReportPreview } from "./src/components/cfo_agent/ReportPreview.tsx";
+      export { ReportPreview, detectReportLanguage } from "./src/components/cfo_agent/ReportPreview.tsx";
+      export { RegisteredToolsSummary } from "./src/components/cfo_agent/RegisteredToolsSummary.tsx";
+      export { formatAuthError } from "./src/pages/LoginPage.tsx";
     `,
     resolveDir: FRONTEND_DIR,
     loader: "ts",
@@ -265,7 +282,7 @@ const SAMPLE_APPROVAL_PENDING = {
 };
 
 // 1. CFO Agent API Client
-test("1. API client targets all 14 canonical /api/v1/cfo-agent endpoints with JWT + X-Company-Id headers", async () => {
+test("1. API client targets all 13 canonical /api/v1/cfo-agent endpoints with JWT + X-Company-Id headers (PDF removed)", async () => {
   const calls = [];
   const client = makeClient(async (url, init) => {
     calls.push({ url: String(url), method: init?.method || "GET", headers: init?.headers, body: init?.body });
@@ -290,12 +307,6 @@ test("1. API client targets all 14 canonical /api/v1/cfo-agent endpoints with JW
         evidence: [],
         warnings: [],
         created_at: "2026-12-10T09:00:00Z",
-      });
-    }
-    if (String(url).endsWith("/report")) {
-      return new Response(new Blob(["%PDF-1.4 mock"], { type: "application/pdf" }), {
-        status: 200,
-        headers: { "Content-Disposition": 'attachment; filename="report.pdf"' },
       });
     }
     if (String(url).endsWith("/chat")) {
@@ -334,21 +345,22 @@ test("1. API client targets all 14 canonical /api/v1/cfo-agent endpoints with JW
   await client.cancelRun("run-1");
   await client.deleteRun("run-1");
   await client.getRunEvidence("run-1", "E1");
-  await client.downloadRunReport("run-1");
   await client.sendChat({ question: "Total revenue?", start_date: "2026-12-01", end_date: "2026-12-31", currency: "EGP" });
   await client.getChatHistory({ page: 1, page_size: 50 });
   await client.runScenario("what_if", { marketing_change_pct: -15 });
-  await client.getInsights({ start_date: "2026-12-01", end_date: "2026-12-31", currency: "EGP" });
+  await client.getInsights({ start_date: "2026-12-01", end_date: "2026-12-31", currency: "EGP", lang: "ar" });
   await client.listApprovals({ status: "pending", page: 1, page_size: 50 });
   await client.decideApproval("app-1", { decision: "approve", decision_note: "  Approved  " });
 
-  assert.equal(calls.length, 14);
+  assert.equal("downloadRunReport" in client, false, "PDF download method must be removed");
+  assert.equal(calls.length, 13);
+  assert.match(calls[10].url, /lang=ar/, "getInsights must pass optional lang parameter");
   for (const c of calls) {
     assert.ok(c.url.startsWith("http://localhost:8001/api/v1/cfo-agent/"), `Unexpected URL: ${c.url}`);
     assert.equal(c.headers["Authorization"], "Bearer jwt-test-token");
     assert.equal(c.headers["X-Company-Id"], "11111111-1111-1111-1111-111111111111");
   }
-  assert.equal(calls[13].body, JSON.stringify({ decision: "approve", decision_note: "Approved" }));
+  assert.equal(calls[12].body, JSON.stringify({ decision: "approve", decision_note: "Approved" }));
 });
 
 // 2. Run Creation & Status Handling
@@ -645,37 +657,62 @@ test("7. Approvals Center gates Approve/Reject by RBAC role and renders executio
   assert.match(adminHtml, /ledger_mutated:\s*false/);
 });
 
-// 8. PDF Report Download & ReportPreview
-test("8. downloadRunReport parses filename/blob, rejects 404, and ReportPreview handles unavailable runs", async () => {
-  const client = makeClient(async (url) => {
-    if (String(url).includes("missing-run")) {
-      return jsonResponse({ detail: "CFO Agent run not found." }, 404);
-    }
-    return new Response(new Blob(["%PDF-1.4\n..."], { type: "application/pdf" }), {
-      status: 200,
-      headers: { "Content-Disposition": 'attachment; filename="smartledger_exec_report.pdf"' },
-    });
-  });
+// 8. Interactive 7-Section Executive Report (EN + AR RTL, zero PDF artifacts)
+test("8. Interactive Executive Report renders all 7 sections, EN/AR RTL, ACTUAL/SIMULATED badges, and zero PDF buttons", async () => {
+  const enRun = {
+    ...SAMPLE_RUN,
+    objective: "Analyze December 2026 profit drop and marketing variance",
+    executive_summary: "Revenue 1,205,000.00 EGP, Expenses 906,000.00 EGP, Net Profit 299,000.00 EGP [E1].",
+  };
+  assert.equal(Components.detectReportLanguage(enRun), "en");
 
-  const okRes = await client.downloadRunReport("run-1");
-  assert.equal(okRes.filename, "smartledger_exec_report.pdf");
-  assert.ok(okRes.blob.size > 0);
-
-  await assert.rejects(
-    () => client.downloadRunReport("missing-run"),
-    (err) => err instanceof CFOAgentApiError && err.status === 404
-  );
-
-  const runningPreviewHtml = renderToStaticMarkup(
+  const enHtml = renderToStaticMarkup(
     React.createElement(Components.ReportPreview, {
-      run: { ...SAMPLE_RUN, status: "running" },
-      downloading: false,
-      downloadError: null,
-      onDownloadPdf: async () => {},
+      run: enRun,
+      companyName: "Delta Manufacturing Co",
+      onOpenEvidence: () => {},
     })
   );
-  assert.match(runningPreviewHtml, /Report Pending Completion/);
-  assert.match(runningPreviewHtml, /Report download is unavailable while the investigation is still running/);
+  assert.match(enHtml, /dir="ltr"/);
+  assert.match(enHtml, /Interactive Executive CFO Report/);
+  assert.match(enHtml, /1\. Executive Summary/);
+  assert.match(enHtml, /2\. Financial Performance/);
+  assert.match(enHtml, /3\. Key Findings/);
+  assert.match(enHtml, /4\. Risk Assessment/);
+  assert.match(enHtml, /5\. Boardroom Analysis/);
+  assert.match(enHtml, /6\. Recommendations/);
+  assert.match(enHtml, /7\. Assumptions &amp; Limitations/);
+  assert.doesNotMatch(enHtml, /Download Executive PDF/i);
+  assert.doesNotMatch(enHtml, /Generating PDF/i);
+
+  const arRun = {
+    ...SAMPLE_RUN,
+    objective: "لماذا انخفض صافي الربح في ديسمبر وهل نخفض التسويق؟",
+    executive_summary: "ملخص الفترة: صافي الربح 299,000.00 EGP.",
+  };
+  assert.equal(Components.detectReportLanguage(arRun), "ar");
+  const arHtml = renderToStaticMarkup(
+    React.createElement(Components.ReportPreview, {
+      run: arRun,
+      companyName: "شركة دلتا",
+      onOpenEvidence: () => {},
+    })
+  );
+  assert.match(arHtml, /dir="rtl"/);
+  assert.match(arHtml, /التقرير التنفيذي التفاعلي للوكيل المالي/);
+  assert.match(arHtml, /1\. الملخص التنفيذي/);
+  assert.match(arHtml, /7\. الافتراضات والقيود/);
+  assert.match(arHtml, /الخطوات:/);
+  assert.match(arHtml, /الأدوات:/);
+  assert.match(arHtml, /موثّق/);
+  assert.doesNotMatch(arHtml, /Download Executive PDF/i);
+
+  const runningHtml = renderToStaticMarkup(
+    React.createElement(Components.ReportPreview, {
+      run: { ...enRun, status: "running" },
+    })
+  );
+  assert.match(runningHtml, /This investigation is currently in progress/);
 });
 
 // 9. API Error Handling (401, 403, 404, 409, 422, 500, Network)
@@ -780,9 +817,6 @@ test("10. Waterfall transform reconciles Delta profit bridge and components rend
   const emptyReport = renderToStaticMarkup(
     React.createElement(Components.ReportPreview, {
       run: null,
-      downloading: false,
-      downloadError: null,
-      onDownloadPdf: async () => {},
     })
   );
   assert.match(emptyReport, /No investigation report available/);
@@ -1667,4 +1701,408 @@ test("22. [M-7] Pareto restricts metric/dimension combinations and resets invali
   );
   assert.match(paretoHtml, /value="vendor"/);
   assert.equal(/value="customer"/.test(paretoHtml), false, "Expenses Pareto must not offer Customer dimension");
+});
+
+
+// 23. [P5-003] Breadcrumb maps /cfo-agent -> "CFO Agent" and preserves existing routes
+test("23. [P5-003] TopBar breadcrumb maps /cfo-agent to CFO Agent without breaking other routes", () => {
+  assert.equal(getBreadcrumbLabel("/cfo-agent"), "CFO Agent");
+  assert.equal(getBreadcrumbLabel("/cfo-agent/"), "CFO Agent");
+  assert.equal(getBreadcrumbLabel("/"), "Overview");
+  assert.equal(getBreadcrumbLabel("/revenue"), "Revenue");
+  assert.equal(getBreadcrumbLabel("/expenses"), "Expenses");
+  assert.equal(getBreadcrumbLabel("/cash-flow"), "Cash Flow");
+  assert.equal(getBreadcrumbLabel("/budget-vs-actual"), "Budget vs Actual");
+  assert.equal(getBreadcrumbLabel("/transactions"), "Transactions");
+  assert.equal(getBreadcrumbLabel("/data-sources"), "Data Sources");
+  assert.equal(getBreadcrumbLabel("/reports"), "Reports");
+  assert.equal(getBreadcrumbLabel("/settings"), "Settings");
+  assert.equal(getBreadcrumbLabel("/unknown-route"), "Dashboard");
+  assert.equal(BREADCRUMB_MAP["/cfo-agent"], "CFO Agent");
+});
+
+// 24. [P5-004] Date Picker draft isolation, validation, deduplication, and persistence across reload
+test("24. [P5-004] Date Picker separates draft from applied range, validates start <= end, avoids duplicates, and persists", () => {
+  const store = new Map();
+  const mockStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, v),
+  };
+
+  // Fresh reload defaults to FY 2026
+  const initial = loadPersistedDateRange(mockStorage);
+  assert.deepEqual(initial, DEFAULT_DATE_RANGE);
+
+  // Changing start date or end date in draft does NOT mutate applied range
+  const draft1 = createDraftDateRange(initial);
+  const editedStartOnly = { ...draft1, startDate: "2026-01-01" };
+  const editedEndOnly = { ...editedStartOnly, endDate: "2026-03-31" };
+  assert.equal(initial.endDate, "2026-12-31");
+
+  // Applying unchanged draft reports changed=false (prevents duplicate API requests)
+  const noop = applyDraftDateRange(draft1, initial);
+  assert.equal(noop.ok, true);
+  if (noop.ok) assert.equal(noop.changed, false);
+
+  // Invalid range (start > end) is rejected cleanly
+  const invalid = applyDraftDateRange(
+    { startDate: "2026-04-01", endDate: "2026-03-01", error: null },
+    initial
+  );
+  assert.equal(invalid.ok, false);
+  if (!invalid.ok) assert.match(invalid.error, /on or before/i);
+
+  // Empty date is rejected cleanly
+  assert.match(validateCustomDateRange("", "2026-03-31") || "", /required/i);
+
+  // Valid custom Q1 2026 range applies, persists, and restores after simulated reload
+  const applied = applyDraftDateRange(editedEndOnly, initial);
+  assert.equal(applied.ok, true);
+  if (applied.ok) {
+    assert.equal(applied.changed, true);
+    assert.deepEqual(applied.next, {
+      startDate: "2026-01-01",
+      endDate: "2026-03-31",
+      preset: "custom",
+    });
+    savePersistedDateRange(applied.next, mockStorage);
+  }
+  const reloaded = loadPersistedDateRange(mockStorage);
+  assert.deepEqual(reloaded, {
+    startDate: "2026-01-01",
+    endDate: "2026-03-31",
+    preset: "custom",
+  });
+
+  // Corrupt localStorage payload safely falls back to default
+  mockStorage.setItem(DATE_RANGE_STORAGE_KEY, "{broken-json");
+  assert.deepEqual(loadPersistedDateRange(mockStorage), DEFAULT_DATE_RANGE);
+});
+
+// 25. [P5-006] RegisteredToolsSummary displays dynamic count (never hardcoded) + loading & error states
+test("25. [P5-006] RegisteredToolsSummary displays dynamic tool count, loading, and error states", () => {
+  const sampleTools = [
+    { name: "get_executive_overview", description: "Overview", category: "core", read_only: true },
+    { name: "get_waterfall", description: "Waterfall", category: "core", read_only: true },
+    { name: "forecast", description: "Forecast", category: "scenario", read_only: true },
+  ];
+
+  const loadedHtml = renderToStaticMarkup(
+    React.createElement(Components.RegisteredToolsSummary, {
+      tools: sampleTools,
+      loading: false,
+      error: null,
+      initialExpanded: true,
+    })
+  );
+  assert.match(loadedHtml, /3 Tools/);
+  assert.match(loadedHtml, /3 active in registry/);
+  assert.doesNotMatch(loadedHtml, /21 Tools/);
+  assert.match(loadedHtml, /Hide Catalog/);
+  assert.match(loadedHtml, /get_executive_overview/);
+  assert.match(loadedHtml, /get_waterfall/);
+  assert.match(loadedHtml, /forecast/);
+
+  const emptyToolsHtml = renderToStaticMarkup(
+    React.createElement(Components.RegisteredToolsSummary, {
+      tools: [],
+      loading: false,
+      error: null,
+    })
+  );
+  assert.match(emptyToolsHtml, /0 Tools/);
+  assert.doesNotMatch(emptyToolsHtml, /Inspect Catalog/);
+
+  const loadingHtml = renderToStaticMarkup(
+    React.createElement(Components.RegisteredToolsSummary, {
+      tools: [],
+      loading: true,
+      error: null,
+    })
+  );
+  assert.match(loadingHtml, /Loading\.\.\./);
+
+  const errorHtml = renderToStaticMarkup(
+    React.createElement(Components.RegisteredToolsSummary, {
+      tools: [],
+      loading: false,
+      error: "Tool registry temporarily unavailable",
+      onRetry: () => {},
+    })
+  );
+  assert.match(errorHtml, /Unavailable/);
+  assert.match(errorHtml, /Tool registry temporarily unavailable/);
+  assert.match(errorHtml, /Retry/);
+});
+
+// 26. [Phase 2 & 6] Interactive Executive Report renders populated waterfall, empty sections, and approvals states
+test("26. [Phase 6] Interactive Executive Report renders populated/zero-crossing waterfall, empty states, and recommendations", () => {
+  const zeroCrossRun = {
+    ...SAMPLE_RUN,
+    objective: "Analyze H1 2026 turnaround and risk profile",
+    executive_summary: "Profit recovered from -50,000.00 to +70,000.00 EGP [E1].",
+    waterfall: [
+      { label: "Start Net Profit", type: "start", value: "-50000.00", evidence_id: "E1" },
+      { label: "Revenue", type: "delta", value: "150000.00", evidence_id: "E1" },
+      { label: "Marketing", type: "delta", value: "-30000.00", evidence_id: "E1" },
+      { label: "End Net Profit", type: "end", value: "70000.00", evidence_id: "E1" },
+    ],
+    recommendations: [
+      {
+        id: "rec-1",
+        priority: "high",
+        action_type: "create_budget_alert",
+        title: "Cap Marketing Variance (EGP)",
+        rationale: "Marketing spend exceeded Q2 cap by 30,000.00 EGP.",
+        requires_approval: true,
+        proposed_payload: { category: "Marketing", budget_cap: "100000.00", observed_actual: "130000.00" },
+        status: "pending_approval",
+        finding_index: 0,
+      },
+    ],
+  };
+
+  const fullHtml = renderToStaticMarkup(
+    React.createElement(Components.ReportPreview, {
+      run: zeroCrossRun,
+      companyName: "Horizon Synthetic QA Corp",
+      onOpenEvidence: () => {},
+    })
+  );
+  assert.match(fullHtml, /Horizon Synthetic QA Corp/);
+  assert.match(fullHtml, /Cap Marketing Variance/);
+  assert.match(fullHtml, /Approval Required/);
+  assert.match(fullHtml, /budget_cap: 100000\.00/);
+
+  // Minimal run with no findings/recommendations/boardroom/waterfall shows clean empty states (zero fabricated metrics)
+  const sparseRun = {
+    ...SAMPLE_RUN,
+    objective: "Check empty state reporting",
+    executive_summary: "",
+    tool_calls: [],
+    waterfall: [],
+    findings: [],
+    recommendations: [],
+    agents: [],
+    memo: null,
+    warnings: [],
+    verifier_events: [],
+  };
+  const sparseHtml = renderToStaticMarkup(
+    React.createElement(Components.ReportPreview, {
+      run: sparseRun,
+    })
+  );
+  assert.match(sparseHtml, /No verified financial performance tool outputs were recorded/);
+  assert.match(sparseHtml, /No financial findings were recorded/);
+  assert.match(sparseHtml, /No Boardroom perspectives or Moderator synthesis/);
+  assert.match(sparseHtml, /No actionable recommendations were generated/);
+});
+
+// 27. Chat result classification strictly from backend evidence source_type metadata
+test("27. classifyChatTurnResultType maps actual analytics, forecast, simulated, and unknown source_types without inferring from question_type", () => {
+  const ev = (source_type) => ({
+    source_type,
+    label: source_type,
+    record_ids: [],
+    metrics: { net_profit: "299000.00" },
+  });
+
+  // Actual analytics sources -> ACTUAL
+  for (const actualSource of [
+    "analytics_overview",
+    "analytics_expenses",
+    "expense_breakdown",
+    "budget_variance",
+    "budget_vs_actual",
+    "profit_waterfall",
+  ]) {
+    assert.equal(
+      classifyChatTurnResultType({
+        question_type: "diagnostic",
+        abstained: false,
+        evidence: [ev(actualSource)],
+      }),
+      "actual",
+      `Expected actual for source_type=${actualSource}`
+    );
+  }
+
+  // Real backend diagnostic turn bundle (analytics_overview + analytics_expenses + budget_vs_actual + profit_waterfall) -> ACTUAL
+  const realDiagEvidence = [
+    ev("analytics_overview"),
+    ev("analytics_expenses"),
+    ev("budget_vs_actual"),
+    ev("profit_waterfall"),
+  ];
+  assert.equal(
+    classifyChatTurnResultType({
+      question_type: "diagnostic",
+      abstained: false,
+      evidence: realDiagEvidence,
+    }),
+    "actual"
+  );
+
+  // Forecasts -> ESTIMATED (and takes conservative precedence over actual)
+  for (const estSource of ["forecast", "holt_forecast", "roi_analysis"]) {
+    assert.equal(
+      classifyChatTurnResultType({
+        question_type: "descriptive",
+        abstained: false,
+        evidence: [ev("analytics_overview"), ev(estSource)],
+      }),
+      "estimated",
+      `Expected estimated for source_type=${estSource}`
+    );
+  }
+
+  // Simulated results -> SIMULATED (and takes conservative precedence over actual & estimated)
+  for (const simSource of [
+    "scenario_simulation",
+    "what_if",
+    "monte_carlo",
+    "sensitivity",
+    "budget_optimize",
+  ]) {
+    assert.equal(
+      classifyChatTurnResultType({
+        question_type: "prescriptive",
+        abstained: false,
+        evidence: [ev("analytics_overview"), ev("forecast"), ev(simSource)],
+      }),
+      "simulated",
+      `Expected simulated for source_type=${simSource}`
+    );
+  }
+
+  // Unknown or mixed-with-unknown source types -> UNCLASSIFIED
+  assert.equal(
+    classifyChatTurnResultType({
+      question_type: "diagnostic",
+      abstained: false,
+      evidence: [ev("unknown_future_source")],
+    }),
+    "unclassified"
+  );
+  assert.equal(
+    classifyChatTurnResultType({
+      question_type: "diagnostic",
+      abstained: false,
+      evidence: [ev("analytics_overview"), ev("unknown_future_source")],
+    }),
+    "unclassified"
+  );
+  assert.equal(
+    classifyChatTurnResultType({
+      question_type: "diagnostic",
+      abstained: false,
+      evidence: [ev("analytics_overview"), ev("")],
+    }),
+    "unclassified"
+  );
+
+  // Never infer classification from question_type or numeric answer when evidence is absent or abstained
+  assert.equal(
+    classifyChatTurnResultType({ question_type: "diagnostic", abstained: false, evidence: undefined }),
+    null
+  );
+  assert.equal(
+    classifyChatTurnResultType({ question_type: "descriptive", abstained: false, evidence: [] }),
+    null
+  );
+  assert.equal(
+    classifyChatTurnResultType({ question_type: "diagnostic", abstained: true, evidence: realDiagEvidence }),
+    null
+  );
+
+  // Verify ChatPanel renders ACTUAL badge (not UNCLASSIFIED) for a real backend diagnostic turn
+  const diagTurn = {
+    id: "chat-diag-actual",
+    company_id: SAMPLE_RUN.company_id,
+    user_id: null,
+    question: "ليه انخفض صافي الربح في ديسمبر؟",
+    question_type: "diagnostic",
+    answer: "تحليل الفترة: صافي الربح 299000.00 EGP [E1]. السبب الرئيسي هو Marketing بأثر -61000.00 EGP [E4].",
+    evidence_ids: ["E1", "E2", "E3", "E4"],
+    abstained: false,
+    missing: [],
+    currency: "EGP",
+    period_start: "2026-12-01",
+    period_end: "2026-12-31",
+    created_at: "2026-12-10T10:09:00Z",
+  };
+  const chatHtml = renderToStaticMarkup(
+    React.createElement(Components.ChatPanel, {
+      defaultStartDate: "2026-12-01",
+      defaultEndDate: "2026-12-31",
+      defaultCurrency: "EGP",
+      userRole: "owner",
+      history: [diagTurn],
+      liveExtras: {
+        "chat-diag-actual": { evidence: realDiagEvidence, warnings: [] },
+      },
+      loadingHistory: false,
+      sending: false,
+      historyError: null,
+      sendError: null,
+      onSendMessage: async () => true,
+      onRetryHistory: () => {},
+    })
+  );
+  assert.match(chatHtml, />ACTUAL</);
+  assert.equal(/>UNCLASSIFIED</.test(chatHtml), false, "Verified actual diagnostic turn must not show UNCLASSIFIED");
+});
+
+// 28. Login & API error formatting for string errors and FastAPI Pydantic validation arrays
+test("28. formatApiErrorDetail and formatAuthError format Pydantic validation arrays cleanly while preserving string auth errors", () => {
+  // 1. Standard string auth error (401/403/400) preserved verbatim
+  assert.equal(
+    formatApiErrorDetail({ detail: "Invalid email or password." }, 401),
+    "Invalid email or password."
+  );
+  assert.equal(
+    Components.formatAuthError(new ApiError(401, "Invalid email or password."), "Auth fallback"),
+    "Invalid email or password."
+  );
+
+  // 2. FastAPI Pydantic 422 validation array -> human-readable message using `msg` (no raw JSON)
+  const pydanticEmailError = {
+    detail: [
+      {
+        type: "value_error",
+        loc: ["body", "email"],
+        msg: "value is not a valid email address: The part after the @-sign is a special-use or reserved name that cannot be used with email.",
+        input: "qa-live@smartledger.test",
+      },
+    ],
+  };
+  const formattedEmailErr = formatApiErrorDetail(pydanticEmailError, 422);
+  assert.match(formattedEmailErr, /^email: value is not a valid email address:/);
+  assert.equal(formattedEmailErr.startsWith("["), false, "Must never expose raw JSON array");
+  assert.equal(formattedEmailErr.includes('"loc"'), false, "Must never expose raw Pydantic keys");
+
+  // 3. Multiple Pydantic validation errors joined cleanly
+  const multiValidation = {
+    detail: [
+      { loc: ["body", "email"], msg: "Field required" },
+      { loc: ["body", "password"], msg: "String should have at least 8 characters" },
+    ],
+  };
+  assert.equal(
+    formatApiErrorDetail(multiValidation, 422),
+    "email: Field required; password: String should have at least 8 characters"
+  );
+
+  // 4. Defensive formatting in formatAuthError if ApiError contains a JSON-encoded validation array
+  const rawJsonErr = new ApiError(422, JSON.stringify(pydanticEmailError.detail));
+  const authFormatted = Components.formatAuthError(rawJsonErr, "Authentication failed.");
+  assert.match(authFormatted, /^email: value is not a valid email address:/);
+  assert.equal(authFormatted.startsWith("["), false);
+
+  // 5. Non-ApiError preserves fallback authentication message
+  assert.equal(
+    Components.formatAuthError(new Error("Network down"), "Authentication failed. Please check your credentials."),
+    "Authentication failed. Please check your credentials."
+  );
 });

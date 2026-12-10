@@ -1,13 +1,16 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { api, setApiCompanyId } from "../lib/api";
+import {
+  areDateRangesEqual,
+  loadPersistedDateRange,
+  savePersistedDateRange,
+  validateCustomDateRange,
+  type DateRange,
+} from "../lib/dateRange";
 import type { Company, ImportJob } from "../types/api";
 import { useAuth } from "./AuthContext";
 
-export interface DateRange {
-  startDate: string;
-  endDate: string;
-  preset: string;
-}
+export type { DateRange };
 
 interface AppContextValue {
   companies: Company[];
@@ -49,11 +52,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [activeCompany, setActiveCompany] = useState<Company | null>(null);
   const [companiesLoading, setCompaniesLoading] = useState(false);
 
-  const [dateRange, setDateRange] = useState<DateRange>({
-    startDate: "2026-01-01",
-    endDate: "2026-12-31",
-    preset: "fy2026",
-  });
+  const [dateRange, setDateRangeState] = useState<DateRange>(() => loadPersistedDateRange());
+
+  const setDateRange = useCallback((next: DateRange) => {
+    if (validateCustomDateRange(next.startDate, next.endDate) !== null) {
+      return;
+    }
+    setDateRangeState((prev) => {
+      if (areDateRangesEqual(prev, next)) {
+        return prev;
+      }
+      savePersistedDateRange(next);
+      return next;
+    });
+  }, []);
   const [currency, setCurrency] = useState<string>("EGP");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);

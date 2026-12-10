@@ -59,6 +59,51 @@ export class ApiError extends Error {
   }
 }
 
+export function formatApiErrorDetail(body: unknown, status: number): string {
+  const fallback = `Request failed (${status})`;
+  if (!body || typeof body !== "object") {
+    return typeof body === "string" && body.trim() ? body.trim() : fallback;
+  }
+
+  const record = body as Record<string, unknown>;
+  const rawDetail = "detail" in record ? record.detail : body;
+
+  if (typeof rawDetail === "string") {
+    return rawDetail.trim() || fallback;
+  }
+
+  if (Array.isArray(rawDetail)) {
+    const messages = rawDetail
+      .map((entry) => {
+        if (typeof entry === "string") return entry.trim();
+        if (entry && typeof entry === "object") {
+          const item = entry as Record<string, unknown>;
+          const rawMsg = typeof item.msg === "string" ? item.msg.trim() : "";
+          if (!rawMsg) return "";
+          const loc = Array.isArray(item.loc)
+            ? item.loc
+                .filter((part) => part !== "body" && part !== "query" && part !== "path")
+                .map((part) => String(part))
+                .join(".")
+            : "";
+          return loc ? `${loc}: ${rawMsg}` : rawMsg;
+        }
+        return "";
+      })
+      .filter(Boolean);
+    return messages.length > 0 ? messages.join("; ") : fallback;
+  }
+
+  if (rawDetail && typeof rawDetail === "object") {
+    const detailObj = rawDetail as Record<string, unknown>;
+    if (typeof detailObj.message === "string" && detailObj.message.trim()) {
+      return detailObj.message.trim();
+    }
+  }
+
+  return fallback;
+}
+
 let authToken: string | null = safeStorage?.getItem("sl_token") ?? null;
 let activeCompanyId: string | null = safeStorage?.getItem("sl_company_id") ?? null;
 
@@ -133,7 +178,7 @@ async function request<T>(
     if (contentType.includes("application/json")) {
       try {
         const body = await res.json();
-        detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || body);
+        detail = formatApiErrorDetail(body, res.status);
       } catch {
         // ignore parse failure
       }
