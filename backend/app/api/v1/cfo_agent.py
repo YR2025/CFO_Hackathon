@@ -1,5 +1,5 @@
 """
-SmartLedger Autonomous CFO Agent — Complete 14-Endpoint REST API Router (Person 3).
+SmartLedger Autonomous CFO Agent — Canonical REST API Router (Person 3).
 
 Canonical endpoints under `/api/v1/cfo-agent`:
 1.  GET    /tools
@@ -9,13 +9,12 @@ Canonical endpoints under `/api/v1/cfo-agent`:
 5.  POST   /runs/{run_id}/cancel
 6.  DELETE /runs/{run_id}
 7.  GET    /runs/{run_id}/evidence/{evidence_id}
-8.  GET    /runs/{run_id}/report
-9.  POST   /chat
-10. GET    /chat/history
-11. POST   /scenarios/{type}
-12. GET    /insights
-13. GET    /approvals
-14. POST   /approvals/{approval_id}/decision
+8.  POST   /chat
+9.  GET    /chat/history
+10. POST   /scenarios/{type}
+11. GET    /insights
+12. GET    /approvals
+13. POST   /approvals/{approval_id}/decision
 """
 from __future__ import annotations
 
@@ -73,7 +72,6 @@ from app.services.cfo_agent.contracts import (
     VerifierEvent,
     WaterfallItem,
 )
-from app.services.cfo_agent.report import render_cfo_agent_run_pdf
 from app.services.cfo_agent.tool_registry import get_tool_registry, resolve_scenario_tool_name
 from app.services.data_management import get_running_jobs_for_company
 
@@ -646,28 +644,6 @@ def get_run_evidence_detail(
     )
 
 
-@router.get("/runs/{run_id}/report")
-def download_run_pdf_report(
-    run_id: uuid.UUID,
-    ctx: TenantContext = Depends(get_tenant_context),
-    db: Session = Depends(get_db),
-):
-    """Stream an executive PDF report built from persisted run results and evidence."""
-    run = repo.get_run(db, ctx.company.id, run_id, with_children=True)
-    if run is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="CFO Agent run not found.",
-        )
-    pdf_bytes = render_cfo_agent_run_pdf(run, ctx.company)
-    filename = f"smartledger_cfo_agent_run_{run.id}.pdf"
-    return Response(
-        content=pdf_bytes,
-        media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
-
-
 @router.post("/chat", response_model=ChatResponse)
 def post_cfo_chat(
     payload: CFOAgentChatRequest,
@@ -748,6 +724,7 @@ def get_proactive_insights(
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     currency: str | None = Query(default=None, min_length=3, max_length=3),
+    lang: Literal["en", "ar"] | None = Query(default=None),
     ctx: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(get_db),
 ):
@@ -758,7 +735,7 @@ def get_proactive_insights(
         end_date=end_date,
         currency=currency,
     )
-    insights = build_insights(db, ctx, period, currency=selected_currency)
+    insights = build_insights(db, ctx, period, currency=selected_currency, language=lang)
     warnings: list[str] = []
     if not insights:
         warnings.append("No posted financial data available for the requested period and currency.")

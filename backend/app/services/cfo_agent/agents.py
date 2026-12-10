@@ -12,6 +12,7 @@ from app.services.cfo_agent.contracts import (
     PeriodWindow,
     ToolCallRecord,
 )
+from app.services.cfo_agent.language import LanguageCode
 
 BoardroomRoleName = Literal["cfo", "growth", "risk", "operations"]
 BOARDROOM_EXECUTION_ORDER: tuple[BoardroomRoleName, ...] = ("cfo", "growth", "risk", "operations")
@@ -142,6 +143,7 @@ def build_deterministic_agent_claim(
     period: PeriodWindow,
     tool_calls: list[ToolCallRecord],
     decision: DecisionSpec | None = None,
+    language: LanguageCode = "en",
 ) -> AgentClaim:
     """
     Build a 100% evidence-backed deterministic Boardroom claim for `role`.
@@ -185,21 +187,40 @@ def build_deterministic_agent_claim(
             ev_ids = [overview_tc.evidence_id]
         over_budget = cat_variance is not None and cat_variance > Decimal("0")
         stance: Literal["support", "oppose", "caution", "alternative"] = "support" if over_budget else "caution"
-        if target_cat and cat_actual is not None and cat_budget is not None and cat_variance is not None:
-            claim = (
-                f"أؤيد ضبط إنفاق {target_cat} للفترة {period.start_date}..{period.end_date} ({currency}): "
-                f"الإنفاق الفعلي {_fmt(cat_actual)} مقابل الموازنة {_fmt(cat_budget)} (انحراف +{_fmt(cat_variance)} {currency})."
-            )
-            if sim_savings is not None and sim_proj is not None:
-                claim += f" الأثر المباشر المتوقع {_fmt(sim_savings)} {currency} ليرتفع الربح إلى {_fmt(sim_proj)} {currency}."
-        elif net_cf is not None and closing_cb is not None:
-            stance = "caution" if net_cf < Decimal("0") else "support"
-            claim = (
-                f"أوصي بحماية السيولة للفترة {period.start_date}..{period.end_date} ({currency}): "
-                f"صافي التدفق النقدي {_fmt(net_cf)} والرصيد النقدي الختامي {_fmt(closing_cb)} {currency}."
-            )
+        if language == "ar":
+            if target_cat and cat_actual is not None and cat_budget is not None and cat_variance is not None:
+                claim = (
+                    f"أؤيد ضبط إنفاق {target_cat} للفترة {period.start_date}..{period.end_date} ({currency}): "
+                    f"الإنفاق الفعلي {_fmt(cat_actual)} مقابل الموازنة {_fmt(cat_budget)} (انحراف +{_fmt(cat_variance)} {currency})."
+                )
+                if sim_savings is not None and sim_proj is not None:
+                    claim += f" الأثر المباشر المتوقع {_fmt(sim_savings)} {currency} ليرتفع الربح إلى {_fmt(sim_proj)} {currency}."
+            elif net_cf is not None and closing_cb is not None:
+                stance = "caution" if net_cf < Decimal("0") else "support"
+                claim = (
+                    f"أوصي بحماية السيولة للفترة {period.start_date}..{period.end_date} ({currency}): "
+                    f"صافي التدفق النقدي {_fmt(net_cf)} والرصيد النقدي الختامي {_fmt(closing_cb)} {currency}."
+                )
+            else:
+                claim = f"أوصي بضبط انحرافات المصروفات والالتزام بالموازنة خلال {period.start_date}..{period.end_date} ({currency})."
+            objection = "قد يؤدي الخفض الفوري دون فصل القنوات عالية العائد إلى تباطؤ الإيرادات إذا كان معامل الحساسية غير صفري."
         else:
-            claim = f"أوصي بضبط انحرافات المصروفات والالتزام بالموازنة خلال {period.start_date}..{period.end_date} ({currency})."
+            if target_cat and cat_actual is not None and cat_budget is not None and cat_variance is not None:
+                claim = (
+                    f"I support tightening {target_cat} spend for {period.start_date}..{period.end_date} ({currency}): "
+                    f"actual spend is {_fmt(cat_actual)} vs budget {_fmt(cat_budget)} (variance +{_fmt(cat_variance)} {currency})."
+                )
+                if sim_savings is not None and sim_proj is not None:
+                    claim += f" Expected direct impact is {_fmt(sim_savings)} {currency}, lifting projected profit to {_fmt(sim_proj)} {currency}."
+            elif net_cf is not None and closing_cb is not None:
+                stance = "caution" if net_cf < Decimal("0") else "support"
+                claim = (
+                    f"I recommend protecting liquidity for {period.start_date}..{period.end_date} ({currency}): "
+                    f"net cash flow is {_fmt(net_cf)} and closing cash balance is {_fmt(closing_cb)} {currency}."
+                )
+            else:
+                claim = f"I recommend controlling expense variances and maintaining budget discipline for {period.start_date}..{period.end_date} ({currency})."
+            objection = "An immediate across-the-board cut without separating high-ROI channels could slow revenue if revenue sensitivity is non-zero."
         return AgentClaim(
             role="cfo",
             decision=decision_label,
@@ -207,7 +228,7 @@ def build_deterministic_agent_claim(
             stance=stance,
             claim=claim,
             confidence=0.84,
-            objection_to_me="قد يؤدي الخفض الفوري دون فصل القنوات عالية العائد إلى تباطؤ الإيرادات إذا كان معامل الحساسية غير صفري.",
+            objection_to_me=objection,
             evidence_ids=ev_ids,
             accepted=True,
         )
@@ -218,15 +239,28 @@ def build_deterministic_agent_claim(
             ev_ids = [overview_tc.evidence_id]
         rev_grew = rev_delta is not None and rev_delta > Decimal("0")
         stance = "oppose" if rev_grew else "caution"
-        if target_cat and rev_delta is not None and cat_actual is not None:
-            claim = (
-                f"أتحفظ على الخفض الشامل في {target_cat} ({_fmt(cat_actual)} {currency}) خلال {period.start_date}..{period.end_date}، "
-                f"لأن الإيرادات نمت بمقدار +{_fmt(rev_delta)} {currency} ولم يُقَس معامل مرونة الإيراد تجريبيًا."
-            )
-        elif rev_delta is not None:
-            claim = f"أتحفظ على خفض الإنفاق التجاري لأن الإيرادات ارتفعت بمقدار +{_fmt(rev_delta)} {currency}."
+        if language == "ar":
+            if target_cat and rev_delta is not None and cat_actual is not None:
+                claim = (
+                    f"أتحفظ على الخفض الشامل في {target_cat} ({_fmt(cat_actual)} {currency}) خلال {period.start_date}..{period.end_date}، "
+                    f"لأن الإيرادات نمت بمقدار +{_fmt(rev_delta)} {currency} ولم يُقَس معامل مرونة الإيراد تجريبيًا."
+                )
+            elif rev_delta is not None:
+                claim = f"أتحفظ على خفض الإنفاق التجاري لأن الإيرادات ارتفعت بمقدار +{_fmt(rev_delta)} {currency}."
+            else:
+                claim = f"أوصي بمراجعة أثر أي تعديل مالي على نمو الإيرادات خلال {period.start_date}..{period.end_date} ({currency})."
+            objection = "استمرار تجاوز الموازنة يضغط على صافي الربح حتى مع نمو الإيرادات."
         else:
-            claim = f"أوصي بمراجعة أثر أي تعديل مالي على نمو الإيرادات خلال {period.start_date}..{period.end_date} ({currency})."
+            if target_cat and rev_delta is not None and cat_actual is not None:
+                claim = (
+                    f"I caution against a blunt cut to {target_cat} ({_fmt(cat_actual)} {currency}) during {period.start_date}..{period.end_date}, "
+                    f"as revenue grew by +{_fmt(rev_delta)} {currency} and revenue elasticity has not been empirically measured."
+                )
+            elif rev_delta is not None:
+                claim = f"I caution against cutting commercial spend because revenue grew by +{_fmt(rev_delta)} {currency}."
+            else:
+                claim = f"I recommend evaluating the revenue-growth impact of any financial adjustment during {period.start_date}..{period.end_date} ({currency})."
+            objection = "Continued budget overruns compress net profit even while top-line revenue is growing."
         return AgentClaim(
             role="growth",
             decision=decision_label,
@@ -234,7 +268,7 @@ def build_deterministic_agent_claim(
             stance=stance,
             claim=claim,
             confidence=0.76,
-            objection_to_me="استمرار تجاوز الموازنة يضغط على صافي الربح حتى مع نمو الإيرادات.",
+            objection_to_me=objection,
             evidence_ids=ev_ids,
             accepted=True,
         )
@@ -242,21 +276,40 @@ def build_deterministic_agent_claim(
     if role == "risk":
         ev_ids = [tc.evidence_id for tc in (sim_tc, mc_tc, cash_tc, variance_tc, overview_tc) if tc is not None]
         rev_coeff = sim_tc.output_payload.get("revenue_coefficient", "0.00") if sim_tc else "0.00"
-        if sim_savings is not None:
-            claim = (
-                f"تنبيه مخاطر ({currency}): محاكاة الأثر المباشر {_fmt(sim_savings)} {currency} تفترض revenue_coefficient = {rev_coeff}؛ "
-                "أي حساسية سلبية للإيراد ستقلّص صافي الفائدة ويجب اختبار سيناريو متشائم قبل الاعتماد."
-            )
-        elif net_cf is not None and net_cf < Decimal("0"):
-            claim = (
-                f"تنبيه مخاطر سيولة ({currency}): صافي التدفق النقدي سلبي ({_fmt(net_cf)} {currency})، "
-                "ما يرفع مخاطر العجز النقدي قصير الأجل ما لم تُسرّع التحصيلات."
-            )
+        if language == "ar":
+            if sim_savings is not None:
+                claim = (
+                    f"تنبيه مخاطر ({currency}): محاكاة الأثر المباشر {_fmt(sim_savings)} {currency} تفترض revenue_coefficient = {rev_coeff}؛ "
+                    "أي حساسية سلبية للإيراد ستقلّص صافي الفائدة ويجب اختبار سيناريو متشائم قبل الاعتماد."
+                )
+            elif net_cf is not None and net_cf < Decimal("0"):
+                claim = (
+                    f"تنبيه مخاطر سيولة ({currency}): صافي التدفق النقدي سلبي ({_fmt(net_cf)} {currency})، "
+                    "ما يرفع مخاطر العجز النقدي قصير الأجل ما لم تُسرّع التحصيلات."
+                )
+            else:
+                claim = (
+                    f"تنبيه مخاطر للفترة {period.start_date}..{period.end_date} ({currency}): "
+                    "يجب اختبار حساسية الإيرادات والسيولة قبل تنفيذ أي خفض دائم."
+                )
+            objection = "التأخر المفرط في معالجة الانحراف قد يكرر نفس التجاوز في الشهر القادم."
         else:
-            claim = (
-                f"تنبيه مخاطر للفترة {period.start_date}..{period.end_date} ({currency}): "
-                "يجب اختبار حساسية الإيرادات والسيولة قبل تنفيذ أي خفض دائم."
-            )
+            if sim_savings is not None:
+                claim = (
+                    f"Risk alert ({currency}): simulated direct impact of {_fmt(sim_savings)} {currency} assumes revenue_coefficient = {rev_coeff}; "
+                    "any negative revenue sensitivity would reduce net benefit, so a downside scenario should be stress-tested before approval."
+                )
+            elif net_cf is not None and net_cf < Decimal("0"):
+                claim = (
+                    f"Liquidity risk alert ({currency}): net cash flow is negative ({_fmt(net_cf)} {currency}), "
+                    "elevating short-term cash shortfall risk unless collections accelerate."
+                )
+            else:
+                claim = (
+                    f"Risk alert for {period.start_date}..{period.end_date} ({currency}): "
+                    "revenue and liquidity sensitivity should be tested before executing permanent cost reductions."
+                )
+            objection = "Delaying corrective action too long risks repeating the same budget overrun next period."
         return AgentClaim(
             role="risk",
             decision=decision_label,
@@ -264,7 +317,7 @@ def build_deterministic_agent_claim(
             stance="caution",
             claim=claim,
             confidence=0.80,
-            objection_to_me="التأخر المفرط في معالجة الانحراف قد يكرر نفس التجاوز في الشهر القادم.",
+            objection_to_me=objection,
             evidence_ids=ev_ids,
             accepted=True,
         )
@@ -274,21 +327,40 @@ def build_deterministic_agent_claim(
     if not ev_ids and overview_tc:
         ev_ids = [overview_tc.evidence_id]
     tot_var = _dec(variance_tc.output_payload.get("expense_variance")) if variance_tc else None
-    if target_cat and tot_var is not None and cat_variance is not None:
-        claim = (
-            f"أقترح بديلاً تشغيليًا أكثر دقة ({currency}): إعادة توزيع الميزانية وتقليص الهدر في {target_cat} "
-            f"(انحراف +{_fmt(cat_variance)} ضمن إجمالي انحراف +{_fmt(tot_var)} {currency}) بدلاً من خفض موحّد."
-        )
-    elif target_cat:
-        claim = (
-            f"أقترح بديلاً تشغيليًا يستهدف البنود الأقل كفاءة في {target_cat} وإعادة التوزيع بدلاً من خفض أفقي "
-            f"للفترة {period.start_date}..{period.end_date} ({currency})."
-        )
+    if language == "ar":
+        if target_cat and tot_var is not None and cat_variance is not None:
+            claim = (
+                f"أقترح بديلاً تشغيليًا أكثر دقة ({currency}): إعادة توزيع الميزانية وتقليص الهدر في {target_cat} "
+                f"(انحراف +{_fmt(cat_variance)} ضمن إجمالي انحراف +{_fmt(tot_var)} {currency}) بدلاً من خفض موحّد."
+            )
+        elif target_cat:
+            claim = (
+                f"أقترح بديلاً تشغيليًا يستهدف البنود الأقل كفاءة في {target_cat} وإعادة التوزيع بدلاً من خفض أفقي "
+                f"للفترة {period.start_date}..{period.end_date} ({currency})."
+            )
+        else:
+            claim = (
+                f"أقترح بديلاً تشغيليًا يستهدف البنود الأقل كفاءة وإعادة التوزيع بدلاً من خفض أفقي "
+                f"للفترة {period.start_date}..{period.end_date} ({currency})."
+            )
+        objection = "إعادة التوزيع التشغيلي تستغرق وقتًا أطول للتنفيذ مقارنة بقرار خفض فوري."
     else:
-        claim = (
-            f"أقترح بديلاً تشغيليًا يستهدف البنود الأقل كفاءة وإعادة التوزيع بدلاً من خفض أفقي "
-            f"للفترة {period.start_date}..{period.end_date} ({currency})."
-        )
+        if target_cat and tot_var is not None and cat_variance is not None:
+            claim = (
+                f"I propose a targeted operational alternative ({currency}): reallocate budget and eliminate waste in {target_cat} "
+                f"(variance +{_fmt(cat_variance)} within total variance +{_fmt(tot_var)} {currency}) rather than an across-the-board cut."
+            )
+        elif target_cat:
+            claim = (
+                f"I propose an operational alternative targeting lower-efficiency spend in {target_cat} with budget reallocation instead of a flat cut "
+                f"for {period.start_date}..{period.end_date} ({currency})."
+            )
+        else:
+            claim = (
+                f"I propose an operational alternative targeting lower-efficiency spend and budget reallocation instead of a flat cut "
+                f"for {period.start_date}..{period.end_date} ({currency})."
+            )
+        objection = "Operational reallocation takes longer to execute than an immediate flat budget reduction."
     return AgentClaim(
         role="operations",
         decision=decision_label,
@@ -296,7 +368,7 @@ def build_deterministic_agent_claim(
         stance="alternative",
         claim=claim,
         confidence=0.81,
-        objection_to_me="إعادة التوزيع التشغيلي تستغرق وقتًا أطول للتنفيذ مقارنة بقرار خفض فوري.",
+        objection_to_me=objection,
         evidence_ids=ev_ids,
         accepted=True,
     )

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   Bell,
@@ -13,20 +13,14 @@ import {
 } from "lucide-react";
 import { DATE_PRESETS, useApp } from "../../context/AppContext";
 import { useAuth } from "../../context/AuthContext";
+import {
+  applyDraftDateRange,
+  createDraftDateRange,
+  getBreadcrumbLabel,
+  type DraftDateRangeState,
+} from "../../lib/dateRange";
 import { formatDateTime } from "../../lib/format";
 import { Badge } from "../ui/Badge";
-
-const BREADCRUMB_MAP: Record<string, string> = {
-  "/": "Overview",
-  "/revenue": "Revenue",
-  "/expenses": "Expenses",
-  "/cash-flow": "Cash Flow",
-  "/budget-vs-actual": "Budget vs Actual",
-  "/transactions": "Transactions",
-  "/data-sources": "Data Sources",
-  "/reports": "Reports",
-  "/settings": "Settings",
-};
 
 const SUPPORTED_CURRENCIES = ["EGP", "USD", "EUR", "GBP", "SAR", "AED"];
 
@@ -49,10 +43,41 @@ export const TopBar: React.FC = () => {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [showDateMenu, setShowDateMenu] = useState(false);
+  const [draftRange, setDraftRange] = useState<DraftDateRangeState>(() =>
+    createDraftDateRange(dateRange)
+  );
   const [showNotif, setShowNotif] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
 
-  const pageLabel = BREADCRUMB_MAP[location.pathname] || "Dashboard";
+  useEffect(() => {
+    setDraftRange(createDraftDateRange(dateRange));
+  }, [dateRange]);
+
+  const pageLabel = getBreadcrumbLabel(location.pathname);
+
+  const handleToggleDateMenu = () => {
+    setShowDateMenu((open) => {
+      const next = !open;
+      if (next) {
+        setDraftRange(createDraftDateRange(dateRange));
+      }
+      return next;
+    });
+    setShowNotif(false);
+    setShowProfile(false);
+  };
+
+  const handleApplyCustomRange = () => {
+    const outcome = applyDraftDateRange(draftRange, dateRange);
+    if (!outcome.ok) {
+      setDraftRange((prev) => ({ ...prev, error: outcome.error }));
+      return;
+    }
+    if (outcome.changed) {
+      setDateRange(outcome.next);
+    }
+    setShowDateMenu(false);
+  };
 
   const handleGlobalSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -123,11 +148,7 @@ export const TopBar: React.FC = () => {
           <div className="relative">
             <button
               type="button"
-              onClick={() => {
-                setShowDateMenu((s) => !s);
-                setShowNotif(false);
-                setShowProfile(false);
-              }}
+              onClick={handleToggleDateMenu}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
               <Calendar className="h-3.5 w-3.5 text-slate-500" />
@@ -169,9 +190,14 @@ export const TopBar: React.FC = () => {
                       <label className="text-[10px] text-slate-500">Start</label>
                       <input
                         type="date"
-                        value={dateRange.startDate}
+                        aria-label="Custom start date"
+                        value={draftRange.startDate}
                         onChange={(e) =>
-                          setDateRange({ ...dateRange, startDate: e.target.value, preset: "custom" })
+                          setDraftRange((prev) => ({
+                            ...prev,
+                            startDate: e.target.value,
+                            error: null,
+                          }))
                         }
                         className="mt-0.5 w-full rounded border border-slate-200 px-2 py-1 text-xs"
                       />
@@ -180,17 +206,27 @@ export const TopBar: React.FC = () => {
                       <label className="text-[10px] text-slate-500">End</label>
                       <input
                         type="date"
-                        value={dateRange.endDate}
+                        aria-label="Custom end date"
+                        value={draftRange.endDate}
                         onChange={(e) =>
-                          setDateRange({ ...dateRange, endDate: e.target.value, preset: "custom" })
+                          setDraftRange((prev) => ({
+                            ...prev,
+                            endDate: e.target.value,
+                            error: null,
+                          }))
                         }
                         className="mt-0.5 w-full rounded border border-slate-200 px-2 py-1 text-xs"
                       />
                     </div>
                   </div>
+                  {draftRange.error && (
+                    <div role="alert" className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-700">
+                      {draftRange.error}
+                    </div>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setShowDateMenu(false)}
+                    onClick={handleApplyCustomRange}
                     className="w-full rounded-lg bg-navy-900 py-1.5 text-xs font-medium text-white hover:bg-navy-800"
                   >
                     Apply Range

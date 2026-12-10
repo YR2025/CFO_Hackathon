@@ -145,6 +145,7 @@ def test_local_mode_fails_clearly_on_startup_when_required_ai_is_unavailable(mon
 def test_ollama_unavailable_timeout_and_invalid_json_degrade_gracefully_without_crash(
     client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
 ):
+    monkeypatch.setattr(get_settings(), "local_ai_enabled", True)
     _, _, hdr = create_user_and_company(db_session, "deg@smartledger.io", "Degrade Co", "EGP")
     # Enable Local AI for company
     assert client.put("/api/v1/local-ai/config", headers=hdr, json={"enabled": True, "model_name": "qwen2.5:1.5b"}).status_code == 200
@@ -190,6 +191,7 @@ def test_ollama_unavailable_timeout_and_invalid_json_degrade_gracefully_without_
 def test_ai_mapping_sample_cap_separate_storage_hallucination_filter_rejection_and_validation_authority(
     client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
 ):
+    monkeypatch.setattr(get_settings(), "local_ai_enabled", True)
     _, _, hdr = create_user_and_company(db_session, "ai_ok@smartledger.io", "AI Prep Co", "EGP")
     assert client.put(
         "/api/v1/local-ai/config",
@@ -308,3 +310,187 @@ def test_ai_mapping_sample_cap_separate_storage_hallucination_filter_rejection_a
     summ = client.post(f"/api/v1/local-ai/imports/{job_id}/summary", headers=hdr)
     assert summ.status_code == 200
     assert summ.json()["ai_used"] is True
+
+
+class _CountingFailProvider(LocalAIProvider):
+    """Provider spy that fails loudly if ANY outbound probe or LLM call is attempted."""
+
+    provider_name = "ollama"
+
+    def __init__(self, *, unavailable: bool = True):
+        self.health_calls = 0
+        self.generate_calls = 0
+        self.unavailable = unavailable
+
+    def check_health(self, base_url, model_name, timeout_seconds=5, deployment_mode="local", allow_private_lan=True):
+        self.health_calls += 1
+        if self.unavailable:
+            return False, False, None, [], f"Local Ollama at {base_url} is unavailable (ConnectError)."
+        return True, True, 10, [LocalAIModelInfo(name=model_name)], "Ready"
+
+    def generate_json(self, **kwargs):
+        self.generate_calls += 1
+        raise LocalAIUnavailableError("Ollama unavailable")
+
+
+def test_p5_008_local_ai_precedence_env_hard_disable_overrides_db_and_prevents_outbound_calls(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """
+    Covers Phase 4 (P5-008) precedence matrix:
+    1. Env disabled + DB enabled -> effective disabled, health='disabled' (NOT 'unreachable'), 0 outbound calls, DB row intact.
+    2. Env disabled + DB disabled -> effective disabled, health='disabled', 0 outbound calls.
+    3. Env enabled + DB disabled -> effective disabled (tenant opt-out), health='disabled', 0 outbound calls.
+    4. Env enabled + DB enabled + Ollama unavailable -> health='unreachable', deterministic fallback works.
+    5. CFO Agent runtime & chat make ZERO outbound LLM calls when env hard-disables Local AI.
+    """
+    from datetime import date
+    from sqlalchemy import select
+    from app.api.deps import TenantContext
+    from app.models import CompanyMembership, LocalAIConfig
+    from app.services.cfo_agent.chat import answer_chat
+    from app.services.cfo_agent.contracts import CFOAgentRunCreateRequest, PeriodWindow
+    from app.services.cfo_agent.runtime import run_agent
+    from tests.cfo_agent_fixtures import seed_delta_company
+
+    owner, company, _ = seed_delta_company(db_session, email="p5-008@smartledger.io")
+    membership = db_session.scalars(
+        select(CompanyMembership).where(
+            CompanyMembership.company_id == company.id,
+            CompanyMembership.user_id == owner.id,
+        )
+    ).first()
+    assert membership is not None
+    ctx = TenantContext(user=owner, company=company, membership=membership)
+    from app.core.security import create_access_token
+    hdr = {
+        "Authorization": f"Bearer {create_access_token(str(owner.id), {'email': owner.email})}",
+        "X-Company-Id": str(company.id),
+    }
+
+    # Seed persisted DB row with enabled=True and docker hostname (reproducing live PostgreSQL state)
+    db_row = LocalAIConfig(
+        company_id=company.id,
+        enabled=True,
+        provider="ollama",
+        base_url="http://ollama:11434",
+        model_name="qwen2.5:1.5b",
+        timeout_seconds=45,
+        num_ctx=2048,
+        num_predict=512,
+        keep_alive="2m",
+        max_sample_rows=5,
+    )
+    db_session.add(db_row)
+    db_session.commit()
+
+    spy = _CountingFailProvider(unavailable=True)
+    svc = _patch_ai_service(monkeypatch, spy)
+
+    # Case 1: Env disabled + DB enabled -> HARD OVERRIDE disabled, ZERO outbound calls, DB row untouched
+    monkeypatch.setattr(get_settings(), "local_ai_enabled", False)
+    cfg_res = client.get("/api/v1/local-ai/config", headers=hdr)
+    assert cfg_res.status_code == 200
+    assert cfg_res.json()["enabled"] is False
+
+    health_res = client.get("/api/v1/local-ai/health", headers=hdr)
+    assert health_res.status_code == 200
+    h = health_res.json()
+    assert h["enabled"] is False
+    assert h["status"] == "disabled"
+    assert h["reachable"] is False
+    assert spy.health_calls == 0
+
+    # Existing DB row was NOT silently rewritten
+    db_session.refresh(db_row)
+    assert db_row.enabled is True
+    assert db_row.base_url == "http://ollama:11434"
+
+    # Attempting to re-enable via PUT /local-ai/config & POST /local-ai/test-connection STILL cannot override LOCAL_AI_ENABLED=false
+    put_res = client.put(
+        "/api/v1/local-ai/config",
+        headers=hdr,
+        json={"enabled": True, "model_name": "qwen2.5:1.5b"},
+    )
+    assert put_res.status_code == 200
+    assert put_res.json()["enabled"] is False
+
+    test_res = client.post("/api/v1/local-ai/test-connection", headers=hdr)
+    assert test_res.status_code == 200
+    assert test_res.json()["enabled"] is False
+    assert test_res.json()["status"] == "disabled"
+    assert spy.health_calls == 0
+
+    with pytest.raises(LocalAIUnavailableError):
+        svc.generate_structured_json(
+            db=db_session,
+            company_id=company.id,
+            system_prompt="test",
+            user_prompt="test",
+        )
+    assert spy.generate_calls == 0
+
+    # CFO Agent run & chat make ZERO outbound LLM calls and succeed deterministically
+    run_res = run_agent(
+        db_session,
+        ctx,
+        CFOAgentRunCreateRequest(
+            objective="Analyze December 2026 revenue and expenses",
+            start_date=date(2026, 12, 1),
+            end_date=date(2026, 12, 31),
+            currency="EGP",
+        ),
+        ai_service=svc,
+    )
+    assert run_res.status == "completed"
+    assert run_res.execution_mode == "deterministic_fallback"
+    assert spy.generate_calls == 0
+
+    chat_res = answer_chat(
+        db_session,
+        ctx,
+        "What was net profit in December?",
+        PeriodWindow(start_date=date(2026, 12, 1), end_date=date(2026, 12, 31)),
+        "EGP",
+        ai_service=svc,
+    )
+    assert not chat_res.abstained
+    assert spy.generate_calls == 0
+
+    # Case 2: Env disabled + DB disabled -> disabled, 0 outbound calls
+    db_row.enabled = False
+    db_session.commit()
+    h2 = client.get("/api/v1/local-ai/health", headers=hdr).json()
+    assert h2["enabled"] is False
+    assert h2["status"] == "disabled"
+    assert spy.health_calls == 0
+
+    # Case 3: Env enabled + DB disabled -> tenant opt-out keeps disabled, 0 outbound calls
+    monkeypatch.setattr(get_settings(), "local_ai_enabled", True)
+    h3 = client.get("/api/v1/local-ai/health", headers=hdr).json()
+    assert h3["enabled"] is False
+    assert h3["status"] == "disabled"
+    assert spy.health_calls == 0
+
+    # Case 4: Env enabled + DB enabled + Ollama unavailable -> health='unreachable', deterministic fallback works
+    db_row.enabled = True
+    db_session.commit()
+    h4 = client.get("/api/v1/local-ai/health", headers=hdr).json()
+    assert h4["enabled"] is True
+    assert h4["status"] == "unreachable"
+    assert spy.health_calls == 1
+    run_res_fb = run_agent(
+        db_session,
+        ctx,
+        CFOAgentRunCreateRequest(
+            objective="Analyze December 2026 profit",
+            start_date=date(2026, 12, 1),
+            end_date=date(2026, 12, 31),
+            currency="EGP",
+        ),
+        ai_service=svc,
+    )
+    assert run_res_fb.status == "completed"
+    assert run_res_fb.execution_mode == "deterministic_fallback"

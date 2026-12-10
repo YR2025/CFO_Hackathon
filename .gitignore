@@ -22,6 +22,7 @@ storage/
 node_modules/
 frontend/dist/
 frontend/.vite/
+*.tsbuildinfo
 *.local
 
 # IDE & OS

@@ -39,13 +39,14 @@ from app.services.cfo_agent.contracts import (
     VerifierEvent,
 )
 from app.services.cfo_agent.mock_tools import MockToolRegistry
+from app.services.cfo_agent.language import LanguageCode, detect_language
 from app.services.cfo_agent.planner import (
     build_phase_a_plan,
     classify_objective_intents,
     compute_previous_period,
     resolve_category_from_text,
 )
-from app.services.cfo_agent.prompts import SHARED_SYSTEM_PROMPT, build_phase_b_user_prompt
+from app.services.cfo_agent.prompts import build_phase_b_user_prompt, build_system_prompt
 from app.services.cfo_agent.protocol import ProtocolFallbackRequired, invoke_local_llm_structured
 from app.services.cfo_agent.state import RuntimeStateManager
 from app.services.cfo_agent.synthesizer import (
@@ -259,6 +260,7 @@ def run_agent(
     cur_period = PeriodWindow(start_date=request.start_date, end_date=request.end_date)
     prev_period = compute_previous_period(cur_period)
     intent = classify_objective_intents(request)
+    response_lang: LanguageCode = detect_language(request.objective)
 
     state_mgr = RuntimeStateManager(
         request=request,
@@ -338,6 +340,8 @@ def run_agent(
     if overview_res.data.get("has_data") is False:
         state_mgr.state.executive_summary = (
             f"لا توجد بيانات كافية للفترة {cur_period.start_date} إلى {cur_period.end_date} بالعملة {request.currency}."
+            if response_lang == "ar"
+            else f"Insufficient posted financial data for {cur_period.start_date} to {cur_period.end_date} in {request.currency}."
         )
         state_mgr.add_warning("No posted financial data found for the selected period and currency.")
         for s in state_mgr.state.steps[1:]:
@@ -670,13 +674,14 @@ def run_agent(
                 tool_calls=state_mgr.state.tool_calls,
                 remaining_steps=max(0, state_mgr.state.max_steps - state_mgr.state.step_count),
                 remaining_tools=max(0, state_mgr.state.max_tool_calls - state_mgr.state.tool_call_count),
+                language=response_lang,
             )
             try:
                 envelope, _ms, model_name = invoke_local_llm_structured(
                     ai_service=local_ai,
                     db=db,
                     company_id=ctx.company.id,
-                    system_prompt=SHARED_SYSTEM_PROMPT,
+                    system_prompt=build_system_prompt(response_lang),
                     user_prompt=prompt,
                     response_model=AgentActionEnvelope,
                     timeout_seconds=settings.cfo_agent_llm_call_timeout_seconds,
@@ -700,7 +705,8 @@ def run_agent(
                 safe_args.setdefault("currency", request.currency)
                 _call_once(synth_step_idx, t_name, safe_args)
             elif envelope.action == "abstain":
-                missing_str = ", ".join(envelope.missing) if envelope.missing else "البيانات المطلوبة"
+                missing_default = "البيانات المطلوبة" if response_lang == "ar" else "required data"
+                missing_str = ", ".join(envelope.missing) if envelope.missing else missing_default
                 state_mgr.add_warning(f"Model abstained due to missing data: {missing_str}")
                 break
             else:
@@ -718,6 +724,7 @@ def run_agent(
         waterfall=waterfall_items,
         decision=effective_decision,
         scenario_clarification_needed=scenario_clarification_needed,
+        language=response_lang,
     )
 
     # Incorporate verified Phase B LLM `conclude` outputs instead of discarding them
@@ -820,6 +827,7 @@ def run_agent(
         decision=effective_decision,
         ignored_prompt_numbers=ignored_prompt_numbers,
         enable_round_2=False,  # Round 1 mandatory; Round 2 kept optional for 8 GB latency safety
+        language=response_lang,
     )
     state_mgr.state.agents = claims
     state_mgr.state.memo = memo

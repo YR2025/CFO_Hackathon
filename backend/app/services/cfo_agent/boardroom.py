@@ -32,7 +32,8 @@ from app.services.cfo_agent.contracts import (
     ToolCallRecord,
     VerifierEvent,
 )
-from app.services.cfo_agent.prompts import SHARED_SYSTEM_PROMPT, build_boardroom_role_prompt
+from app.services.cfo_agent.language import LanguageCode
+from app.services.cfo_agent.prompts import build_boardroom_role_prompt, build_system_prompt
 from app.services.cfo_agent.protocol import ProtocolFallbackRequired, invoke_local_llm_structured
 from app.services.cfo_agent.state import RuntimeStateManager
 from app.services.cfo_agent.verifier import (
@@ -57,7 +58,11 @@ class _LLMAgentTurnOutput(BaseModel):
     evidence_ids: list[str] = Field(default_factory=list)
 
 
-def _compute_consensus_and_disagreements(claims: list[AgentClaim]) -> tuple[int, list[str], list[str]]:
+def _compute_consensus_and_disagreements(
+    claims: list[AgentClaim],
+    *,
+    language: LanguageCode = "en",
+) -> tuple[int, list[str], list[str]]:
     """Compute consensus percentage and stance-based disagreements strictly in Python code."""
     if not claims:
         return 0, [], []
@@ -79,15 +84,27 @@ def _compute_consensus_and_disagreements(claims: list[AgentClaim]) -> tuple[int,
         roles_by_stance.setdefault(c.stance, []).append(c.role.upper())
 
     if len(stance_counts) == 1:
-        agreed.append(f"إجماع جميع الوكلاء على موقف '{top_stance}'.")
+        if language == "ar":
+            agreed.append(f"إجماع جميع الوكلاء على موقف '{top_stance}'.")
+        else:
+            agreed.append(f"All Boardroom roles reached consensus on stance '{top_stance}'.")
     else:
-        agreed.append(
-            f"توافق الأغلبية ({consensus_pct}%) حول معالجة انحراف المصروفات بالاعتماد على الأدلة الرقمية الموثّقة."
-        )
-        stance_summary = " مقابل ".join(
-            f"{', '.join(roles)} ({stance})" for stance, roles in roles_by_stance.items()
-        )
-        disagreements.append(f"خلاف في الموقف حول القرار: {stance_summary}.")
+        if language == "ar":
+            agreed.append(
+                f"توافق الأغلبية ({consensus_pct}%) حول معالجة انحراف المصروفات بالاعتماد على الأدلة الرقمية الموثّقة."
+            )
+            stance_summary = " مقابل ".join(
+                f"{', '.join(roles)} ({stance})" for stance, roles in roles_by_stance.items()
+            )
+            disagreements.append(f"خلاف في الموقف حول القرار: {stance_summary}.")
+        else:
+            agreed.append(
+                f"Majority alignment ({consensus_pct}%) on addressing financial variance strictly from verified evidence."
+            )
+            stance_summary = " vs ".join(
+                f"{', '.join(roles)} ({stance})" for stance, roles in roles_by_stance.items()
+            )
+            disagreements.append(f"Stance divergence on the decision: {stance_summary}.")
 
     return consensus_pct, agreed, disagreements
 
@@ -102,16 +119,20 @@ def run_boardroom(
     decision: DecisionSpec | None,
     ignored_prompt_numbers: set[Decimal],
     enable_round_2: bool = False,
+    language: LanguageCode = "en",
 ) -> tuple[list[AgentClaim], Memo, list[VerifierEvent]]:
     """Execute sequential Boardroom debate, verify every claim & Memo, and return artifacts."""
     settings = get_settings()
     period: PeriodWindow = state_mgr.state.period
     currency = state_mgr.state.currency
-    decision_label = (
-        f"تعديل {decision.category} بنسبة {decision.change_pct}%"
-        if decision is not None
-        else state_mgr.state.objective
-    )
+    if decision is not None:
+        decision_label = (
+            f"تعديل {decision.category} بنسبة {decision.change_pct}%"
+            if language == "ar"
+            else f"Adjust {decision.category} by {decision.change_pct}%"
+        )
+    else:
+        decision_label = state_mgr.state.objective
 
     claims: list[AgentClaim] = []
     verifier_events: list[VerifierEvent] = state_mgr.state.verifier_events
@@ -127,6 +148,7 @@ def run_boardroom(
             period=period,
             tool_calls=state_mgr.state.tool_calls,
             decision=decision,
+            language=language,
         )
 
         candidate = det_claim
@@ -143,13 +165,14 @@ def run_boardroom(
                     tool_calls=state_mgr.state.tool_calls,
                     peer_claims=peer_claims,
                     rejection_reason=rejection_reason,
+                    language=language,
                 )
                 try:
                     parsed, _ms, model_name = invoke_local_llm_structured(
                         ai_service=ai_service,
                         db=db,
                         company_id=company_id,
-                        system_prompt=SHARED_SYSTEM_PROMPT,
+                        system_prompt=build_system_prompt(language),
                         user_prompt=prompt,
                         response_model=_LLMAgentTurnOutput,
                         timeout_seconds=settings.cfo_agent_llm_call_timeout_seconds,
@@ -249,13 +272,17 @@ def run_boardroom(
             claims.append(claim_r2)
 
     # Moderator Memo assembled deterministically in Python code
-    consensus_pct, agreed, disagreements = _compute_consensus_and_disagreements(claims)
+    consensus_pct, agreed, disagreements = _compute_consensus_and_disagreements(claims, language=language)
 
     assumptions: list[str] = []
     sim_tc = next((tc for tc in reversed(state_mgr.state.tool_calls) if tc.tool_name == "simulate_change" and tc.ok), None)
     rev_coeff = sim_tc.output_payload.get("revenue_coefficient", "0.00") if sim_tc else "0.00"
-    assumptions.append(f"revenue_coefficient = {rev_coeff} (افتراض أثر خفض الإنفاق على الإيراد).")
-    assumptions.append(f"التحليل معزول بالعملة {currency} فقط للفترة {period.start_date}..{period.end_date} (posted transactions).")
+    if language == "ar":
+        assumptions.append(f"revenue_coefficient = {rev_coeff} (افتراض أثر خفض الإنفاق على الإيراد).")
+        assumptions.append(f"التحليل معزول بالعملة {currency} فقط للفترة {period.start_date}..{period.end_date} (posted transactions).")
+    else:
+        assumptions.append(f"revenue_coefficient = {rev_coeff} (modeled revenue sensitivity to spend reduction).")
+        assumptions.append(f"Analysis is strictly isolated to {currency} for {period.start_date}..{period.end_date} (posted transactions).")
     for w in state_mgr.state.warnings:
         if "Assumption" in w or "افتراض" in w:
             if w not in assumptions:
@@ -268,18 +295,32 @@ def run_boardroom(
                 all_ev_ids.append(eid)
 
     avg_conf = round(sum(c.confidence for c in claims) / len(claims), 2) if claims else 0.5
-    fallback_rec = (
-        f"توصية المجلس المجمّعة للفترة {period.start_date}..{period.end_date} ({currency}): "
-        "اعتماد خطة ضبط تدريجي ومستهدف للفئات المتجاوزة للموازنة مع وضع سقف إنفاق ومراجعة شهرية للأثر على الإيراد قبل أي خفض إضافي."
-    )
-    if sim_tc and sim_tc.output_payload.get("direct_savings") and sim_tc.output_payload.get("projected_profit"):
-        sav = sim_tc.output_payload["direct_savings"]
-        proj = sim_tc.output_payload["projected_profit"]
+    if language == "ar":
         fallback_rec = (
-            f"توصية المجلس للفترة {period.start_date}..{period.end_date} ({currency}): "
-            f"بدلاً من خفض موحّد غير مشروط، يُقترح تنفيذ ضبط مستهدف يحقق وفراً مباشراً يصل إلى {sav} {currency} "
-            f"(ربح متوقع {proj} {currency} عند revenue_coefficient = {rev_coeff}) مع متابعة أثر الإيراد وإخضاع الإجراء لموافقة الإدارة."
+            f"توصية المجلس المجمّعة للفترة {period.start_date}..{period.end_date} ({currency}): "
+            "اعتماد خطة ضبط تدريجي ومستهدف للفئات المتجاوزة للموازنة مع وضع سقف إنفاق ومراجعة شهرية للأثر على الإيراد قبل أي خفض إضافي."
         )
+        if sim_tc and sim_tc.output_payload.get("direct_savings") and sim_tc.output_payload.get("projected_profit"):
+            sav = sim_tc.output_payload["direct_savings"]
+            proj = sim_tc.output_payload["projected_profit"]
+            fallback_rec = (
+                f"توصية المجلس للفترة {period.start_date}..{period.end_date} ({currency}): "
+                f"بدلاً من خفض موحّد غير مشروط، يُقترح تنفيذ ضبط مستهدف يحقق وفراً مباشراً يصل إلى {sav} {currency} "
+                f"(ربح متوقع {proj} {currency} عند revenue_coefficient = {rev_coeff}) مع متابعة أثر الإيراد وإخضاع الإجراء لموافقة الإدارة."
+            )
+    else:
+        fallback_rec = (
+            f"Boardroom synthesis for {period.start_date}..{period.end_date} ({currency}): "
+            "adopt a phased, targeted spending control plan for over-budget categories with explicit spend caps and monthly revenue-impact reviews before deeper cuts."
+        )
+        if sim_tc and sim_tc.output_payload.get("direct_savings") and sim_tc.output_payload.get("projected_profit"):
+            sav = sim_tc.output_payload["direct_savings"]
+            proj = sim_tc.output_payload["projected_profit"]
+            fallback_rec = (
+                f"Boardroom recommendation for {period.start_date}..{period.end_date} ({currency}): "
+                f"rather than an unconditional flat cut, execute targeted spend controls achieving up to {sav} {currency} in direct impact "
+                f"(projected profit {proj} {currency} at revenue_coefficient = {rev_coeff}), monitor revenue impact, and route actions for management approval."
+            )
 
     memo = Memo(
         recommendation=fallback_rec,

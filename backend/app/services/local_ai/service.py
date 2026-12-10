@@ -131,14 +131,26 @@ class LocalAIService:
         self._provider: LocalAIProvider = provider or OllamaProvider(max_concurrency=settings.local_ai_max_concurrency)
 
     def get_effective_config(self, db: Session | None, company_id: Any | None = None) -> LocalAIConfigResponse:
+        """
+        Resolve effective Local AI configuration using a strict safety precedence model:
+        1. Process/environment `LOCAL_AI_ENABLED=false` is a HARD SAFETY OVERRIDE:
+           persisted `local_ai_configs` rows cannot re-enable Local AI when disabled at the server level.
+        2. When `LOCAL_AI_ENABLED=true`, per-company `local_ai_configs.enabled` controls tenant opt-in/opt-out
+           (defaulting to True if no tenant row exists yet).
+        3. Existing DB rows are never silently rewritten when overridden.
+        """
         settings = get_settings()
         row: LocalAIConfig | None = None
         if db is not None and company_id is not None:
             row = db.scalars(select(LocalAIConfig).where(LocalAIConfig.company_id == company_id)).first()
 
+        env_enabled = bool(settings.local_ai_enabled)
+        db_enabled = bool(row.enabled) if row is not None else True
+        effective_enabled = env_enabled and db_enabled
+
         return LocalAIConfigResponse(
             deployment_mode=settings.smartledger_deployment_mode,
-            enabled=row.enabled if row is not None else settings.local_ai_enabled,
+            enabled=effective_enabled,
             required_on_startup=settings.local_ai_required_on_startup,
             provider=row.provider if row is not None else settings.local_ai_provider,
             base_url=row.base_url if row is not None else settings.local_ai_base_url,
@@ -213,6 +225,7 @@ class LocalAIService:
         return self.get_effective_config(db, company.id)
 
     def check_health(self, db: Session | None = None, company_id: Any | None = None) -> LocalAIHealthResponse:
+        settings = get_settings()
         cfg = self.get_effective_config(db, company_id)
         try:
             validate_local_ai_url(
@@ -233,6 +246,27 @@ class LocalAIService:
                 message=str(exc),
             )
 
+        if not cfg.enabled:
+            reason = (
+                "Local AI is disabled by server environment configuration (LOCAL_AI_ENABLED=false); "
+                "application is running in 100% deterministic fallback mode with no outbound Ollama probes."
+                if not settings.local_ai_enabled
+                else "Local AI is disabled for this company (running 100% deterministically; no outbound Ollama probes)."
+            )
+            return LocalAIHealthResponse(
+                deployment_mode=cfg.deployment_mode,
+                enabled=False,
+                provider=cfg.provider,
+                base_url=cfg.base_url,
+                configured_model=cfg.model_name,
+                reachable=False,
+                model_available=False,
+                status="disabled",
+                latency_ms=None,
+                installed_models=[],
+                message=reason,
+            )
+
         reachable, model_available, latency_ms, models, msg = self._provider.check_health(
             base_url=cfg.base_url,
             model_name=cfg.model_name,
@@ -241,10 +275,7 @@ class LocalAIService:
             allow_private_lan=cfg.allow_private_lan,
         )
 
-        if not cfg.enabled:
-            status_val = "disabled"
-            msg = f"Local AI is disabled (app runs 100% deterministically). Runtime probe: {msg}"
-        elif not reachable:
+        if not reachable:
             status_val = "unreachable"
         elif not model_available:
             status_val = "model_missing"
