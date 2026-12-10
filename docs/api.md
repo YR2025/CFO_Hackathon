@@ -57,4 +57,30 @@ All protected endpoints require:
 
 ### Deterministic Reports & Exports
 - `GET /reports/{report_type}` — JSON report preview (`profit_and_loss`, `revenue`, `expenses`, `cash_flow`, `budget_variance`).
-- `GET /reports/{report_type}/export?format=csv|pdf&start_date&end_date&currency` — Download auditable CSV or PDF report.
+- `GET /reports/{report_type}/export?format=csv|pdf&start_date&end_date&currency` — Download auditable CSV or PDF financial statement.
+
+### Local-First Data Management & Local AI (Ollama)
+- `GET /data-management/summary` — Record counts, active jobs, and backup summaries for the active company.
+- `POST /data-management/clear-financial-data` — Owner/admin safe financial clear with automatic redacted backup.
+- `POST /data-management/reset-demo` — Reset explicit demo workspace (`is_demo = true` enforced).
+- `POST /data-management/reset-workspace` — Owner/admin full workspace reset with password confirmation and backup.
+- `GET /local-ai/config`, `PUT /local-ai/config` — View/update per-company Ollama configuration (`LOCAL_AI_ENABLED=false` remains a hard server-level override).
+- `GET /local-ai/health`, `POST /local-ai/test-connection` — Check Ollama status (`disabled` with zero outbound probes when disabled; `ready`/`model_missing`/`unreachable` when enabled).
+- `POST /local-ai/imports/{job_id}/assist`, `POST /local-ai/imports/{job_id}/explain-errors`, `POST /local-ai/imports/{job_id}/summary` — Optional bounded-sample AI data-prep endpoints.
+
+### Autonomous CFO Agent (13 Active Canonical Endpoints)
+All endpoints live under `/api/v1/cfo-agent`, enforce JWT + `X-Company-Id` tenant isolation, and never allow the LLM to directly mutate ledger tables.
+
+- `GET /cfo-agent/tools` — List all 21 registered read-only deterministic financial & Scenario Lab tools and their Pydantic schemas (viewer+).
+- `POST /cfo-agent/runs` — Start an asynchronous CFO Agent investigation run (`202 Accepted`; analyst+; `409 Conflict` if an active run or data import is running).
+- `GET /cfo-agent/runs` — Paginated run history for the active company (viewer+).
+- `GET /cfo-agent/runs/{run_id}` — Full structured run detail (steps, tool calls `E1..En`, waterfall, findings, recommendations, approvals, Boardroom claims, Moderator memo, verifier events) powering the in-app 7-section Executive Report (viewer+). *(Note: legacy CFO Agent PDF export `GET /runs/{run_id}/report` was removed in favor of the interactive in-app Executive Report.)*
+- `POST /cfo-agent/runs/{run_id}/cancel` — Cooperative cancellation of a queued/running investigation (analyst+).
+- `DELETE /cfo-agent/runs/{run_id}` — Delete a terminal run and its child records (admin/owner).
+- `GET /cfo-agent/runs/{run_id}/evidence/{evidence_id}` — Retrieve persisted raw tool call payload, metrics, and record IDs for `E1..En` (viewer+).
+- `POST /cfo-agent/chat` — Evidence-verified bilingual (EN/AR) financial Q&A with explicit abstention and pure-code numeric verifier (analyst+).
+- `GET /cfo-agent/chat/history` — Paginated tenant-scoped chat history (viewer+).
+- `POST /cfo-agent/scenarios/{scenario_type}` — Direct zero-LLM execution of Scenario Lab tools (`what_if`, `monte_carlo`, `forecast`, `lp`/`budget_optimize`, `sensitivity`, `pareto`, `spc`/`spc_check`, `roi`/`roi_analysis`) (viewer+).
+- `GET /cfo-agent/insights?start_date&end_date&currency&lang` — Up to 3 proactive deterministic financial insights (`lang=en|ar`, defaults to configured `CFO_AGENT_DEFAULT_LANGUAGE`) (viewer+).
+- `GET /cfo-agent/approvals` — Paginated human-in-the-loop approval queue with optional `status` and `run_id` filters (viewer+).
+- `POST /cfo-agent/approvals/{approval_id}/decision` — Atomically approve or reject a recommendation (admin/owner only; executes only allowlisted non-ledger actions; returns `409` on repeat decision).
