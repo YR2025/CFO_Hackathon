@@ -67,7 +67,7 @@ export const Sidebar: React.FC = () => {
     <>
       {/* Desktop sidebar */}
       <aside
-        className={`hidden md:flex md:flex-col md:shrink-0 bg-navy-900 text-slate-100 border-r border-slate-800 transition-all duration-200 ${
+        className={`hidden md:flex md:flex-col md:shrink-0 bg-navy-900 text-slate-100 border-e border-slate-800 transition-all duration-200 ${
           sidebarCollapsed ? "w-[72px]" : "w-64"
         }`}
       >

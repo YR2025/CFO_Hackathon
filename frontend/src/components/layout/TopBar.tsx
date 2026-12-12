@@ -136,13 +136,13 @@ export const TopBar: React.FC = () => {
         {/* Center: Global Search */}
         <form onSubmit={handleGlobalSearch} className="hidden lg:flex flex-1 max-w-sm">
           <div className="relative w-full">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={tr(language, "Search transactions, invoices, customers, vendors...", "ابحث في المعاملات، الفواتير، العملاء، الموردين...")}
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-9 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 ps-9 pe-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
             />
           </div>
         </form>
@@ -165,7 +165,7 @@ export const TopBar: React.FC = () => {
             </button>
 
             {showDateMenu && (
-              <div className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-4 shadow-xl z-40">
+              <div className="absolute end-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-4 shadow-xl z-40">
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   {tr(language, "Reporting Period", "فترة التقرير")}
                 </div>
@@ -286,7 +286,7 @@ export const TopBar: React.FC = () => {
             </button>
 
             {showNotif && (
-              <div className="absolute right-0 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-3 shadow-xl z-40">
+              <div className="absolute end-0 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-3 shadow-xl z-40">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                   <span className="text-xs font-semibold text-slate-800">{tr(language, "Ingestion & Sync Activity", "نشاط الاستيراد والمزامنة")}</span>
                   <button
@@ -360,7 +360,7 @@ export const TopBar: React.FC = () => {
             </button>
 
             {showProfile && (
-              <div className="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-xl z-40">
+              <div className="absolute end-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-xl z-40">
                 <div className="border-b border-slate-100 px-3 py-2">
                   <div className="text-xs font-semibold text-slate-900">{user?.full_name}</div>
                   <div className="truncate text-[11px] text-slate-500">{user?.email}</div>
