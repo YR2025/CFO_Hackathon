@@ -56,6 +56,7 @@ export const RevenuePage: React.FC = () => {
           start_date: dateRange.startDate,
           end_date: dateRange.endDate,
           type: "revenue",
+          status: "posted",
           currency,
           customer_id: customerId || undefined,
           category_id: categoryId || undefined,

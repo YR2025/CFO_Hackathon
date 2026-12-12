@@ -19,7 +19,6 @@ import { formatCurrency, formatPercent, formatSignedCurrency } from "../../lib/f
 import type { CFOAgentRunDetail, ToolCallRecord } from "../../types/api";
 import { WaterfallChart } from "./WaterfallChart";
 import {
-  CFO_AGENT_DISCLAIMER_AR,
   CFO_AGENT_DISCLAIMER_EN,
   approvalStatusBadgeVariant,
   classifyFindingResultType,
@@ -1150,6 +1149,65 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
                     </li>
                   ))}
                 </ul>
+                {run.memo.assumptions_detail && run.memo.assumptions_detail.length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    {run.memo.assumptions_detail.map((ad, idx) => (
+                      <div
+                        key={`${ad.name}-${idx}`}
+                        className="inline-flex items-center gap-1.5 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px]"
+                      >
+                        <span className="font-semibold text-slate-700">
+                          {ad.label_en || ad.label || ad.name}:
+                        </span>
+                        <span className="font-mono text-slate-900">{ad.value}</span>
+                        <Badge variant={ad.source === "data_estimate" ? "warning" : "info"}>
+                          {ad.source === "data_estimate" ? "ESTIMATED" : "SIMULATED"}
+                        </Badge>
+                        {ad.reliable === false && <Badge variant="danger">Unreliable</Badge>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {run.memo?.coefficient_scan && run.memo.coefficient_scan.length > 0 && (
+              <div className="rounded-lg border border-slate-200 bg-white p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-800">
+                    Revenue Elasticity Scan (ρ) / مسح معامل أثر الإيراد
+                  </span>
+                  {run.memo.breakeven_coefficient && (
+                    <Badge variant="info">Breakeven ρ = {run.memo.breakeven_coefficient}</Badge>
+                  )}
+                </div>
+                <div className="mt-2 overflow-x-auto">
+                  <table className="w-full text-left text-xs tabular-nums">
+                    <thead>
+                      <tr className="border-b border-slate-100 text-[11px] text-slate-500">
+                        <th className="py-1 pr-3">ρ</th>
+                        <th className="py-1 pr-3">Revenue Δ</th>
+                        <th className="py-1 pr-3">Profit Δ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {run.memo.coefficient_scan.map((pt, idx) => (
+                        <tr
+                          key={`${pt.rho}-${idx}`}
+                          className={
+                            run.memo?.breakeven_coefficient === pt.rho
+                              ? "bg-amber-50/70 font-semibold"
+                              : "border-b border-slate-50"
+                          }
+                        >
+                          <td className="py-1 pr-3 font-mono">{pt.rho}</td>
+                          <td className="py-1 pr-3">{pt.revenue_delta}</td>
+                          <td className="py-1 pr-3">{pt.profit_delta}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
 
@@ -1188,11 +1246,8 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
         )}
       </section>
 
-      {/* Bilingual Compliance Disclaimer Footer */}
-      <footer className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center text-[11px] text-slate-600 space-y-1">
-        <div dir="rtl" className="font-medium text-slate-800">
-          {CFO_AGENT_DISCLAIMER_AR}
-        </div>
+      {/* Compliance Disclaimer Footer */}
+      <footer className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center text-[11px] text-slate-600">
         <div dir="ltr">{CFO_AGENT_DISCLAIMER_EN}</div>
       </footer>
     </article>

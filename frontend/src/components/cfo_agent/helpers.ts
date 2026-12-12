@@ -18,7 +18,6 @@ export const POLL_INTERVAL_MS = 2500;
 
 export const SUPPORTED_CURRENCIES = ["EGP", "USD", "EUR", "GBP", "SAR", "AED"] as const;
 
-export const CFO_AGENT_DISCLAIMER_AR = "النتائج مساعدة تحليلية وليست استشارة مالية معتمدة";
 export const CFO_AGENT_DISCLAIMER_EN =
   "Analytical decision support only — not certified financial or accounting advice.";
 

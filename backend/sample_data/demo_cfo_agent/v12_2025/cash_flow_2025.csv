@@ -1,0 +1,5 @@
+entry_date,direction,amount,currency,category,description,status
+2025-11-28,inflow,1120000.00,EGP,Customer Collections,Nov collections (excludes AR),posted
+2025-11-29,outflow,810000.00,EGP,Operating Disbursements,Nov disbursements,posted
+2025-12-28,inflow,1150000.00,EGP,Customer Collections,Dec collections (excludes AR),posted
+2025-12-29,outflow,895000.00,EGP,Operating Disbursements,Dec disbursements,posted

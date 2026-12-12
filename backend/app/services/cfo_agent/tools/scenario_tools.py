@@ -315,7 +315,14 @@ def budget_optimize_tool(
 
     channels = list(args.channels) if args.channels is not None else list(DEFAULT_LP_CHANNELS)
     using_default_channels = args.channels is None
-    total = d_quant(args.total)
+    raw_total = d_quant(args.total)
+    # v1.5 U-06: if caller supplies full currency (e.g. 155000 or 215000), normalize to thousands
+    if using_default_channels and raw_total >= Decimal("1000.00"):
+        input_total_egp = raw_total
+        total = d_quant(raw_total / Decimal("1000"))
+    else:
+        total = raw_total
+        input_total_egp = d_quant(raw_total * Decimal("1000"))
 
     min_required = d_quant(sum((d_quant(ch.low) for ch in channels), ZERO))
     max_capacity = d_quant(sum((d_quant(ch.high) for ch in channels), ZERO))
@@ -387,6 +394,29 @@ def budget_optimize_tool(
             "Using default illustrative marketing channel coefficients "
             "(Digital=2.9 [40-90], Partnerships=3.4 [30-100], Events=1.8 [20-60])."
         )
+    # v1.3 TOOL-06 contradiction check against OLS data estimate (TOOL-13)
+    try:
+        min_ret = min(ch.return_per_unit for ch in channels)
+        if db is not None and min_ret > Decimal("1"):
+            from app.services.cfo_agent.tool_schemas import EstimateMarketingResponseArgs
+            from app.services.cfo_agent.tools.marketing_response_tools import estimate_marketing_response_tool
+
+            ols_res = estimate_marketing_response_tool(
+                db,
+                ctx,
+                EstimateMarketingResponseArgs(category="Marketing", months_back=12, currency=selected_currency),
+            )
+            if ols_res.ok and ols_res.data.get("rho_hat") is not None:
+                rho_hat_val = Decimal(str(ols_res.data["rho_hat"]))
+                if rho_hat_val < Decimal("1"):
+                    unrel_note = " (تقدير غير موثوق / unreliable estimate)" if not ols_res.data.get("reliable") else ""
+                    warnings.append(
+                        f"Assumption contradiction warning: entered channel returns (min={d_str(min_ret)}) "
+                        f"exceed the data OLS estimate (rho_hat={ols_res.data['rho_hat']}){unrel_note}; results depend on your assumptions. "
+                        f"(العوائد المُدخلة أعلى بكثير من تقدير البيانات {ols_res.data['rho_hat']}{unrel_note}؛ النتيجة تعتمد على افتراضاتك.)"
+                    )
+    except Exception:
+        pass
     if left > ZERO:
         warnings.append(
             f"Unallocated surplus of {d_str(left)} remains because total budget ({d_str(total)}) "
@@ -432,14 +462,28 @@ def budget_optimize_tool(
             "result_type": "simulated",
             "feasible": True,
             "currency": selected_currency,
+            "unit": f"thousand_{selected_currency}",
+            "input_total_egp": d_str(input_total_egp),
             "total_budget": d_str(total),
             "allocated_total": d_str(allocated_total),
             "unallocated_budget": d_str(left),
+            "unallocated": d_str(left),
             "allocations": alloc_str_map,
             "channels": channel_rows,
             "expected_return": d_str(expected_return),
+            "return_gross": d_str(expected_return),
+            "return_net": d_str(d_quant(expected_return - allocated_total)),
             "shadow_price": d_str(shadow_price),
             "marginal_channel": marginal_channel.name if marginal_channel else None,
+            "assumptions": [
+                {
+                    "name": "channel_returns",
+                    "label": "Channel Return-per-Unit Coefficients",
+                    "value": ", ".join(f"{c.name}={d_str(c.return_per_unit)}" for c in channels),
+                    "source": "user" if args.channels else "default",
+                    "note": "Channel return coefficients are user/illustrative assumptions, not derived from company ledger data.",
+                }
+            ],
         },
         evidence=[
             ToolEvidence(
@@ -535,8 +579,25 @@ def monte_carlo_tool(
 
         if args.revenue_sd is not None:
             r_sd_dec = d_quant(args.revenue_sd)
+            sigma_mode = "user"
         else:
             r_diffs = [revs[i] - revs[i - 1] for i in range(1, len(revs))]
+            e_diffs_all = [exps[i] - exps[i - 1] for i in range(1, len(exps))]
+            from app.core.config import get_settings as _get_mc_settings
+
+            use_robust = bool(getattr(_get_mc_settings(), "cfo_agent_mc_robust_sigma", False))
+            sigma_mode = "all_changes"
+            if use_robust and len(r_diffs) >= 6:
+                profits_prior = [revs[i] - exps[i] for i in range(len(revs) - 1)]
+                p_mean = statistics.fmean(profits_prior)
+                p_mrs = [abs(profits_prior[i] - profits_prior[i - 1]) for i in range(1, len(profits_prior))]
+                p_mr_bar = statistics.fmean(p_mrs) if p_mrs else 0.0
+                p_lcl = p_mean - 2.66 * p_mr_bar
+                p_ucl = p_mean + 2.66 * p_mr_bar
+                last_profit = revs[-1] - exps[-1]
+                if last_profit < p_lcl or last_profit > p_ucl:
+                    r_diffs = r_diffs[:-1]
+                    sigma_mode = "excluding_last"
             r_sd_val = statistics.stdev(r_diffs) if len(r_diffs) >= 2 else statistics.stdev(revs)
             r_sd_dec = d_quant(Decimal(f"{r_sd_val:.4f}"))
 
@@ -544,13 +605,26 @@ def monte_carlo_tool(
             e_sd_dec = d_quant(args.expense_sd)
         else:
             e_diffs = [exps[i] - exps[i - 1] for i in range(1, len(exps))]
+            if sigma_mode == "excluding_last" and len(e_diffs) >= 3:
+                e_diffs = e_diffs[:-1]
             e_sd_val = statistics.stdev(e_diffs) if len(e_diffs) >= 2 else statistics.stdev(exps)
             e_sd_dec = d_quant(Decimal(f"{e_sd_val:.4f}"))
 
         data_source_note = f"{len(active_points)} active months of posted ledger history"
+        # v1.5 U-04: default target = mean of prior months (Jan-Nov = 327,909.09 on 12-mo data)
+        if len(active_points) >= 3:
+            prior_profits = [revs[i] - exps[i] for i in range(len(revs) - 1)]
+            default_target_dec = d_quant(Decimal(f"{statistics.fmean(prior_profits):.4f}"))
+        else:
+            default_target_dec = d_quant(r_mean_dec - e_mean_dec)
 
     baseline_profit = d_quant(r_mean_dec - e_mean_dec)
-    target_dec = d_quant(args.target if args.target is not None else baseline_profit)
+    if "sigma_mode" not in locals():
+        sigma_mode = "user"
+    if "default_target_dec" not in locals():
+        default_target_dec = baseline_profit
+    target_source = "user" if args.target is not None else "data"
+    target_dec = d_quant(args.target if args.target is not None else default_target_dec)
 
     # Convert Decimal -> float strictly at the simulation boundary
     r_mean_f = float(r_mean_dec)
@@ -605,8 +679,14 @@ def monte_carlo_tool(
 
     warnings.append(
         f"SIMULATED OUTPUT — Monte Carlo (n={n_iter}, seed={args.seed}) calibrated from {data_source_note} "
-        "assuming independent Gaussian monthly revenue and expense distributions."
+        f"(sigma_mode={sigma_mode}, target={d_str(target_dec)} [{target_source}]). "
+        "Probability is conditional on the displayed target."
     )
+    if sigma_mode == "excluding_last":
+        warnings.append(
+            "Warning: prob_below_target may saturate near 1.0000 because sigma excludes the latest-month shock. "
+            "(الاحتمال مشبع تقريبًا عند 1.0000 لأن σ بعد استبعاد الشهر الأخير صغير.)"
+        )
 
     summary = (
         f"Monte Carlo profit simulation ({selected_currency}, n={n_iter}, seed={args.seed}): "
@@ -626,6 +706,8 @@ def monte_carlo_tool(
             "n": n_iter,
             "seed": args.seed,
             "target": d_str(target_dec),
+            "target_source": target_source,
+            "sigma_mode": sigma_mode,
             "inputs": {
                 "revenue_mean": d_str(r_mean_dec),
                 "revenue_sd": d_str(r_sd_dec),
@@ -653,6 +735,8 @@ def monte_carlo_tool(
                     "p5": d_str(p5_v),
                     "p95": d_str(p95_v),
                     "target": d_str(target_dec),
+            "target_source": target_source,
+            "sigma_mode": sigma_mode,
                     "prob_below_target_pct": d_str(prob_below_pct),
                 },
             )

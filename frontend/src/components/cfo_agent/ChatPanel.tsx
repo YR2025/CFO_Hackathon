@@ -4,6 +4,7 @@ import { Badge } from "../ui/Badge";
 import { EmptyState, ErrorState, LoadingSkeleton } from "../ui/States";
 import { formatDateTime } from "../../lib/format";
 import type {
+  CFOAgentChatAgent,
   CFOAgentChatHistoryItem,
   CFOAgentChatRequest,
   ChatResponse,
@@ -70,6 +71,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   onRetryHistory,
 }) => {
   const [question, setQuestion] = useState("");
+  const [selectedAgent, setSelectedAgent] = useState<CFOAgentChatAgent>("auto");
   const [startDate, setStartDate] = useState(defaultStartDate);
   const [endDate, setEndDate] = useState(defaultEndDate);
   const [currency, setCurrency] = useState(defaultCurrency || "EGP");
@@ -122,6 +124,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
       start_date: startDate,
       end_date: endDate,
       currency: currency.trim().toUpperCase(),
+      ...(selectedAgent !== "auto" ? { agent: selectedAgent } : {}),
     });
     if (ok) {
       setQuestion("");
@@ -144,6 +147,34 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
             <Lock className="h-3 w-3" /> Read-only ({userRole || "viewer"})
           </Badge>
         )}
+      </div>
+
+      {/* Bilingual Agent Selector (v1.2 FE-05) */}
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 bg-slate-50/70 px-5 py-2 text-[11px]">
+        <span className="font-semibold text-slate-500">Agent / الوكيل:</span>
+        {(
+          [
+            { id: "auto", label: "Auto · تلقائي" },
+            { id: "cfo", label: "CFO · المدير المالي" },
+            { id: "growth", label: "Growth · النمو" },
+            { id: "risk", label: "Risk · المخاطر" },
+            { id: "operations", label: "Ops · العمليات" },
+          ] as Array<{ id: CFOAgentChatAgent; label: string }>
+        ).map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => setSelectedAgent(opt.id)}
+            aria-label={`Select chat agent ${opt.id}`}
+            className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+              selectedAgent === opt.id
+                ? "bg-navy-900 text-white"
+                : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
       </div>
 
       {/* Thread */}

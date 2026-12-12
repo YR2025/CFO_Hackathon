@@ -1,0 +1,98 @@
+source_row_id,transaction_date,type,description,amount,currency,category,department,customer,vendor,status,payment_status,outstanding_amount,operating_classification
+V13-0001,2026-01-15,revenue,Monthly Revenue 2026-01,1100000.00,EGP,Product Sales,,Enterprise Clients,,posted,paid,0.00,operating
+V13-0002,2026-01-15,expense,Marketing expenditure - Digital Ads Co,65000.00,EGP,Marketing,,,Digital Ads Co,posted,paid,0.00,operating
+V13-0003,2026-01-15,expense,Marketing expenditure - Events Agency,45000.00,EGP,Marketing,,,Events Agency,posted,paid,0.00,operating
+V13-0004,2026-01-15,expense,Marketing expenditure - Print & PR,38000.00,EGP,Marketing,,,Print & PR,posted,paid,0.00,operating
+V13-0005,2026-01-15,expense,Operations expenditure 2026-01,295000.00,EGP,Operations,,,Core Logistics,posted,paid,0.00,operating
+V13-0006,2026-01-15,expense,IT expenditure 2026-01,57000.00,EGP,IT,,,CloudGrid Egypt,posted,paid,0.00,operating
+V13-0007,2026-01-15,expense,Admin expenditure 2026-01,49000.00,EGP,Admin,,,Office Services,posted,paid,0.00,operating
+V13-0008,2026-01-15,expense,Salaries expenditure 2026-01,250000.00,EGP,Salaries,,,Payroll Services,posted,paid,0.00,operating
+V13-0009,2026-02-15,revenue,Monthly Revenue 2026-02,1110000.00,EGP,Product Sales,,Enterprise Clients,,posted,paid,0.00,operating
+V13-0010,2026-02-15,expense,Marketing expenditure - Digital Ads Co,68000.00,EGP,Marketing,,,Digital Ads Co,posted,paid,0.00,operating
+V13-0011,2026-02-15,expense,Marketing expenditure - Events Agency,45000.00,EGP,Marketing,,,Events Agency,posted,paid,0.00,operating
+V13-0012,2026-02-15,expense,Marketing expenditure - Print & PR,38000.00,EGP,Marketing,,,Print & PR,posted,paid,0.00,operating
+V13-0013,2026-02-15,expense,Operations expenditure 2026-02,296000.00,EGP,Operations,,,Core Logistics,posted,paid,0.00,operating
+V13-0014,2026-02-15,expense,IT expenditure 2026-02,57000.00,EGP,IT,,,CloudGrid Egypt,posted,paid,0.00,operating
+V13-0015,2026-02-15,expense,Admin expenditure 2026-02,50000.00,EGP,Admin,,,Office Services,posted,paid,0.00,operating
+V13-0016,2026-02-15,expense,Salaries expenditure 2026-02,250000.00,EGP,Salaries,,,Payroll Services,posted,paid,0.00,operating
+V13-0017,2026-03-15,revenue,Monthly Revenue 2026-03,1125000.00,EGP,Product Sales,,Enterprise Clients,,posted,paid,0.00,operating
+V13-0018,2026-03-15,expense,Marketing expenditure - Digital Ads Co,67000.00,EGP,Marketing,,,Digital Ads Co,posted,paid,0.00,operating
+V13-0019,2026-03-15,expense,Marketing expenditure - Events Agency,45000.00,EGP,Marketing,,,Events Agency,posted,paid,0.00,operating
+V13-0020,2026-03-15,expense,Marketing expenditure - Print & PR,38000.00,EGP,Marketing,,,Print & PR,posted,paid,0.00,operating
+V13-0021,2026-03-15,expense,Operations expenditure 2026-03,297000.00,EGP,Operations,,,Core Logistics,posted,paid,0.00,operating
+V13-0022,2026-03-15,expense,IT expenditure 2026-03,58000.00,EGP,IT,,,CloudGrid Egypt,posted,paid,0.00,operating
+V13-0023,2026-03-15,expense,Admin expenditure 2026-03,50000.00,EGP,Admin,,,Office Services,posted,paid,0.00,operating
+V13-0024,2026-03-15,expense,Salaries expenditure 2026-03,250000.00,EGP,Salaries,,,Payroll Services,posted,paid,0.00,operating
+V13-0025,2026-04-15,revenue,Monthly Revenue 2026-04,1120000.00,EGP,Product Sales,,Enterprise Clients,,posted,paid,0.00,operating
+V13-0026,2026-04-15,expense,Marketing expenditure - Digital Ads Co,69000.00,EGP,Marketing,,,Digital Ads Co,posted,paid,0.00,operating
+V13-0027,2026-04-15,expense,Marketing expenditure - Events Agency,45000.00,EGP,Marketing,,,Events Agency,posted,paid,0.00,operating
+V13-0028,2026-04-15,expense,Marketing expenditure - Print & PR,38000.00,EGP,Marketing,,,Print & PR,posted,paid,0.00,operating
+V13-0029,2026-04-15,expense,Operations expenditure 2026-04,298000.00,EGP,Operations,,,Core Logistics,posted,paid,0.00,operating
+V13-0030,2026-04-15,expense,IT expenditure 2026-04,58000.00,EGP,IT,,,CloudGrid Egypt,posted,paid,0.00,operating
+V13-0031,2026-04-15,expense,Admin expenditure 2026-04,49000.00,EGP,Admin,,,Office Services,posted,paid,0.00,operating
+V13-0032,2026-04-15,expense,Salaries expenditure 2026-04,251000.00,EGP,Salaries,,,Payroll Services,posted,paid,0.00,operating
+V13-0033,2026-05-15,revenue,Monthly Revenue 2026-05,1135000.00,EGP,Product Sales,,Enterprise Clients,,posted,paid,0.00,operating
+V13-0034,2026-05-15,expense,Marketing expenditure - Digital Ads Co,66000.00,EGP,Marketing,,,Digital Ads Co,posted,paid,0.00,operating
+V13-0035,2026-05-15,expense,Marketing expenditure - Events Agency,45000.00,EGP,Marketing,,,Events Agency,posted,paid,0.00,operating
+V13-0036,2026-05-15,expense,Marketing expenditure - Print & PR,38000.00,EGP,Marketing,,,Print & PR,posted,paid,0.00,operating
+V13-0037,2026-05-15,expense,Operations expenditure 2026-05,299000.00,EGP,Operations,,,Core Logistics,posted,paid,0.00,operating
+V13-0038,2026-05-15,expense,IT expenditure 2026-05,58000.00,EGP,IT,,,CloudGrid Egypt,posted,paid,0.00,operating
+V13-0039,2026-05-15,expense,Admin expenditure 2026-05,50000.00,EGP,Admin,,,Office Services,posted,paid,0.00,operating
+V13-0040,2026-05-15,expense,Salaries expenditure 2026-05,251000.00,EGP,Salaries,,,Payroll Services,posted,paid,0.00,operating
+V13-0041,2026-06-15,revenue,Monthly Revenue 2026-06,1140000.00,EGP,Product Sales,,Enterprise Clients,,posted,paid,0.00,operating
+V13-0042,2026-06-15,expense,Marketing expenditure - Digital Ads Co,70000.00,EGP,Marketing,,,Digital Ads Co,posted,paid,0.00,operating
+V13-0043,2026-06-15,expense,Marketing expenditure - Events Agency,45000.00,EGP,Marketing,,,Events Agency,posted,paid,0.00,operating
+V13-0044,2026-06-15,expense,Marketing expenditure - Print & PR,38000.00,EGP,Marketing,,,Print & PR,posted,paid,0.00,operating
+V13-0045,2026-06-15,expense,Operations expenditure 2026-06,300000.00,EGP,Operations,,,Core Logistics,posted,paid,0.00,operating
+V13-0046,2026-06-15,expense,IT expenditure 2026-06,58000.00,EGP,IT,,,CloudGrid Egypt,posted,paid,0.00,operating
+V13-0047,2026-06-15,expense,Admin expenditure 2026-06,50000.00,EGP,Admin,,,Office Services,posted,paid,0.00,operating
+V13-0048,2026-06-15,expense,Salaries expenditure 2026-06,251000.00,EGP,Salaries,,,Payroll Services,posted,paid,0.00,operating
+V13-0049,2026-07-15,revenue,Monthly Revenue 2026-07,1145000.00,EGP,Product Sales,,Enterprise Clients,,posted,paid,0.00,operating
+V13-0050,2026-07-15,expense,Marketing expenditure - Digital Ads Co,67000.00,EGP,Marketing,,,Digital Ads Co,posted,paid,0.00,operating
+V13-0051,2026-07-15,expense,Marketing expenditure - Events Agency,45000.00,EGP,Marketing,,,Events Agency,posted,paid,0.00,operating
+V13-0052,2026-07-15,expense,Marketing expenditure - Print & PR,38000.00,EGP,Marketing,,,Print & PR,posted,paid,0.00,operating
+V13-0053,2026-07-15,expense,Operations expenditure 2026-07,300000.00,EGP,Operations,,,Core Logistics,posted,paid,0.00,operating
+V13-0054,2026-07-15,expense,IT expenditure 2026-07,59000.00,EGP,IT,,,CloudGrid Egypt,posted,paid,0.00,operating
+V13-0055,2026-07-15,expense,Admin expenditure 2026-07,50000.00,EGP,Admin,,,Office Services,posted,paid,0.00,operating
+V13-0056,2026-07-15,expense,Salaries expenditure 2026-07,251000.00,EGP,Salaries,,,Payroll Services,posted,paid,0.00,operating
+V13-0057,2026-08-15,revenue,Monthly Revenue 2026-08,1150000.00,EGP,Product Sales,,Enterprise Clients,,posted,paid,0.00,operating
+V13-0058,2026-08-15,expense,Marketing expenditure - Digital Ads Co,68000.00,EGP,Marketing,,,Digital Ads Co,posted,paid,0.00,operating
+V13-0059,2026-08-15,expense,Marketing expenditure - Events Agency,45000.00,EGP,Marketing,,,Events Agency,posted,paid,0.00,operating
+V13-0060,2026-08-15,expense,Marketing expenditure - Print & PR,38000.00,EGP,Marketing,,,Print & PR,posted,paid,0.00,operating
+V13-0061,2026-08-15,expense,Operations expenditure 2026-08,301000.00,EGP,Operations,,,Core Logistics,posted,paid,0.00,operating
+V13-0062,2026-08-15,expense,IT expenditure 2026-08,59000.00,EGP,IT,,,CloudGrid Egypt,posted,paid,0.00,operating
+V13-0063,2026-08-15,expense,Admin expenditure 2026-08,50000.00,EGP,Admin,,,Office Services,posted,paid,0.00,operating
+V13-0064,2026-08-15,expense,Salaries expenditure 2026-08,252000.00,EGP,Salaries,,,Payroll Services,posted,paid,0.00,operating
+V13-0065,2026-09-15,revenue,Monthly Revenue 2026-09,1155000.00,EGP,Product Sales,,Enterprise Clients,,posted,paid,0.00,operating
+V13-0066,2026-09-15,expense,Marketing expenditure - Digital Ads Co,69000.00,EGP,Marketing,,,Digital Ads Co,posted,paid,0.00,operating
+V13-0067,2026-09-15,expense,Marketing expenditure - Events Agency,45000.00,EGP,Marketing,,,Events Agency,posted,paid,0.00,operating
+V13-0068,2026-09-15,expense,Marketing expenditure - Print & PR,38000.00,EGP,Marketing,,,Print & PR,posted,paid,0.00,operating
+V13-0069,2026-09-15,expense,Operations expenditure 2026-09,302000.00,EGP,Operations,,,Core Logistics,posted,paid,0.00,operating
+V13-0070,2026-09-15,expense,IT expenditure 2026-09,59000.00,EGP,IT,,,CloudGrid Egypt,posted,paid,0.00,operating
+V13-0071,2026-09-15,expense,Admin expenditure 2026-09,50000.00,EGP,Admin,,,Office Services,posted,paid,0.00,operating
+V13-0072,2026-09-15,expense,Salaries expenditure 2026-09,252000.00,EGP,Salaries,,,Payroll Services,posted,paid,0.00,operating
+V13-0073,2026-10-15,revenue,Monthly Revenue 2026-10,1160000.00,EGP,Product Sales,,Enterprise Clients,,posted,paid,0.00,operating
+V13-0074,2026-10-15,expense,Marketing expenditure - Digital Ads Co,67000.00,EGP,Marketing,,,Digital Ads Co,posted,paid,0.00,operating
+V13-0075,2026-10-15,expense,Marketing expenditure - Events Agency,45000.00,EGP,Marketing,,,Events Agency,posted,paid,0.00,operating
+V13-0076,2026-10-15,expense,Marketing expenditure - Print & PR,38000.00,EGP,Marketing,,,Print & PR,posted,paid,0.00,operating
+V13-0077,2026-10-15,expense,Operations expenditure 2026-10,302000.00,EGP,Operations,,,Core Logistics,posted,paid,0.00,operating
+V13-0078,2026-10-15,expense,IT expenditure 2026-10,59000.00,EGP,IT,,,CloudGrid Egypt,posted,paid,0.00,operating
+V13-0079,2026-10-15,expense,Admin expenditure 2026-10,50000.00,EGP,Admin,,,Office Services,posted,paid,0.00,operating
+V13-0080,2026-10-15,expense,Salaries expenditure 2026-10,252000.00,EGP,Salaries,,,Payroll Services,posted,paid,0.00,operating
+V13-0081,2026-11-15,revenue,Monthly Revenue 2026-11,1170000.00,EGP,Product Sales,,Enterprise Clients,,posted,paid,0.00,operating
+V13-0082,2026-11-15,expense,Marketing expenditure - Digital Ads Co,70000.00,EGP,Marketing,,,Digital Ads Co,posted,paid,0.00,operating
+V13-0083,2026-11-15,expense,Marketing expenditure - Events Agency,45000.00,EGP,Marketing,,,Events Agency,posted,paid,0.00,operating
+V13-0084,2026-11-15,expense,Marketing expenditure - Print & PR,38000.00,EGP,Marketing,,,Print & PR,posted,paid,0.00,operating
+V13-0085,2026-11-15,expense,Operations expenditure 2026-11,303000.00,EGP,Operations,,,Core Logistics,posted,paid,0.00,operating
+V13-0086,2026-11-15,expense,IT expenditure 2026-11,59000.00,EGP,IT,,,CloudGrid Egypt,posted,paid,0.00,operating
+V13-0087,2026-11-15,expense,Admin expenditure 2026-11,50000.00,EGP,Admin,,,Office Services,posted,paid,0.00,operating
+V13-0088,2026-11-15,expense,Salaries expenditure 2026-11,252000.00,EGP,Salaries,,,Payroll Services,posted,paid,0.00,operating
+V13-0089,2026-12-15,revenue,Monthly Revenue 2026-12 (Collected),1150000.00,EGP,Product Sales,,Enterprise Clients,,posted,paid,0.00,operating
+V13-0090,2026-12-20,revenue,December Enterprise Invoice - Nile Retail,55000.00,EGP,Product Sales,,Nile Retail,,posted,unpaid,55000.00,operating
+V13-0091,2026-12-15,expense,Marketing expenditure - Digital Ads Co,118000.00,EGP,Marketing,,,Digital Ads Co,posted,paid,0.00,operating
+V13-0092,2026-12-15,expense,Marketing expenditure - Events Agency,58000.00,EGP,Marketing,,,Events Agency,posted,paid,0.00,operating
+V13-0093,2026-12-15,expense,Marketing expenditure - Print & PR,38000.00,EGP,Marketing,,,Print & PR,posted,paid,0.00,operating
+V13-0094,2026-12-15,expense,Operations expenditure 2026-12,327000.00,EGP,Operations,,,Core Logistics,posted,paid,0.00,operating
+V13-0095,2026-12-15,expense,IT expenditure 2026-12,65000.00,EGP,IT,,,CloudGrid Egypt,posted,paid,0.00,operating
+V13-0096,2026-12-15,expense,Admin expenditure 2026-12,49000.00,EGP,Admin,,,Office Services,posted,paid,0.00,operating
+V13-0097,2026-12-15,expense,Salaries expenditure 2026-12,251000.00,EGP,Salaries,,,Payroll Services,posted,paid,0.00,operating

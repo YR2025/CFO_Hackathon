@@ -258,7 +258,7 @@ class WhatIfArgs(BaseToolArgs):
     marketing_change_pct: Decimal = Field(default=Decimal("0"), ge=Decimal("-100"), le=Decimal("500"))
     salaries_change_pct: Decimal = Field(default=Decimal("0"), ge=Decimal("-100"), le=Decimal("500"))
     other_expenses_change_pct: Decimal = Field(default=Decimal("0"), ge=Decimal("-100"), le=Decimal("500"))
-    revenue_coefficient: Decimal = Field(default=Decimal("1.6"), ge=Decimal("-10"), le=Decimal("10"))
+    revenue_coefficient: Decimal = Field(default=Decimal("0"), ge=Decimal("-10"), le=Decimal("10"))
     # Optional direct numeric overrides when Scenario Lab passes explicit baselines
     baseline_revenue: Decimal | None = Field(default=None, ge=Decimal("0"))
     baseline_marketing: Decimal | None = Field(default=None, ge=Decimal("0"))
@@ -278,7 +278,7 @@ class SensitivityArgs(BaseToolArgs):
     end_date: date | None = None
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     delta_pct: Decimal = Field(default=Decimal("10"), gt=Decimal("0"), le=Decimal("100"))
-    revenue_coefficient: Decimal = Field(default=Decimal("1.6"), ge=Decimal("-10"), le=Decimal("10"))
+    revenue_coefficient: Decimal = Field(default=Decimal("0"), ge=Decimal("-10"), le=Decimal("10"))
     baseline_revenue: Decimal | None = Field(default=None, ge=Decimal("0"))
     baseline_marketing: Decimal | None = Field(default=None, ge=Decimal("0"))
     baseline_salaries: Decimal | None = Field(default=None, ge=Decimal("0"))
@@ -351,6 +351,29 @@ class SpcCheckArgs(BaseToolArgs):
         return _validate_iso_currency(value)
 
 
+class ChangeDriversArgs(PeriodArgs):
+    """Arguments for `get_change_drivers` (v1.2 TOOL-03)."""
+
+    metric: Literal["expenses", "revenue"] = "expenses"
+    category: str | None = Field(default=None, max_length=120)
+    group_by: Literal["vendor", "department", "customer"] = "vendor"
+    top_n: int = Field(default=5, ge=1, le=10)
+
+
+class EstimateMarketingResponseArgs(BaseToolArgs):
+    """Arguments for `estimate_marketing_response` (v1.3 TOOL-13)."""
+
+    category: str = Field(default="Marketing", min_length=1, max_length=120)
+    months_back: int = Field(default=12, ge=3, le=36)
+    end_date: date | None = None
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+
+    @field_validator("currency")
+    @classmethod
+    def _upper_currency(cls, value: str | None) -> str | None:
+        return _validate_iso_currency(value)
+
+
 __all__ = [
     "MAX_TOP_N",
     "DEFAULT_TOP_N",
@@ -367,6 +390,8 @@ __all__ = [
     "PnLSummaryArgs",
     "ComparePeriodsArgs",
     "WaterfallArgs",
+    "ChangeDriversArgs",
+    "EstimateMarketingResponseArgs",
     "SearchTransactionsArgs",
     "TransactionDetailArgs",
     "CompanyDimensionsArgs",

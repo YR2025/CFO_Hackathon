@@ -244,7 +244,7 @@ def test_real_p1_runtime_integration_fresh_session_and_full_persistence(
     assert len(detail["recommendations"]) >= 1
     assert len(detail["approvals"]) >= 1
     assert all(a["status"] == "pending" for a in detail["approvals"])
-    assert len(detail["agents"]) == 4
+    assert len([a for a in detail["agents"] if a["round"] == 1]) == 4
     assert detail["memo"] is not None
     assert "32100.00" in detail["memo"]["recommendation"] or "32,100.00" in detail["memo"]["recommendation"]
     assert any("revenue_coefficient" in a for a in detail["memo"]["assumptions"])

@@ -48,8 +48,12 @@ export const TransactionsPage: React.FC = () => {
   useEffect(() => {
     setSearch(searchParams.get("search") || "");
     setTxType(searchParams.get("type") || "");
+    setStatusFilter(searchParams.get("status") || "");
     setPaymentStatus(searchParams.get("payment_status") || "");
     setOpClass(searchParams.get("operating_classification") || "");
+    setDepartmentId(searchParams.get("department_id") || "");
+    setCategoryId(searchParams.get("category_id") || "");
+    setSourceId(searchParams.get("source_id") || "");
     setFilterCurrency(searchParams.get("currency") || "");
     const sel = searchParams.get("selected");
     if (sel) setSelectedId(sel);

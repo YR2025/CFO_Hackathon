@@ -1,0 +1,6 @@
+budget_name,fiscal_year,period_start,period_end,line_type,category,currency,budgeted_amount
+FY2025 Dec Budget,2025,2025-12-01,2025-12-31,expense,Marketing,EGP,155000.00
+FY2025 Dec Budget,2025,2025-12-01,2025-12-31,expense,Operations,EGP,305000.00
+FY2025 Dec Budget,2025,2025-12-01,2025-12-31,expense,IT,EGP,62000.00
+FY2025 Dec Budget,2025,2025-12-01,2025-12-31,expense,Admin,EGP,51000.00
+FY2025 Dec Budget,2025,2025-12-01,2025-12-31,expense,Salaries,EGP,252000.00

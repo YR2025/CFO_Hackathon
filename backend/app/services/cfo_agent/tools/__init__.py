@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from app.services.cfo_agent.tool_registry import ToolRegistry
 from app.services.cfo_agent.tools.cashflow_budget_tools import register_cashflow_budget_tools
+from app.services.cfo_agent.tools.change_drivers_tools import register_change_drivers_tools
+from app.services.cfo_agent.tools.marketing_response_tools import register_marketing_response_tools
 from app.services.cfo_agent.tools.dimensions_and_quality_tools import (
     register_dimensions_and_quality_tools,
 )
@@ -28,6 +30,8 @@ def register_all_tools(registry: ToolRegistry) -> None:
     register_transaction_tools(registry)
     register_dimensions_and_quality_tools(registry)
     register_waterfall_tools(registry)
+    register_change_drivers_tools(registry)
+    register_marketing_response_tools(registry)
     register_scenario_tools(registry)
     register_stats_tools(registry)
 

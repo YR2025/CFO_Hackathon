@@ -155,12 +155,26 @@ export const DonutBreakdownChart: React.FC<{
   items: BreakdownItem[];
   currency: string;
 }> = ({ items, currency }) => {
-  const top = items.slice(0, 6).map((item, idx) => ({
+  const primaryItems = items.length > 6 ? items.slice(0, 6) : items;
+  const remainderItems = items.length > 6 ? items.slice(6) : [];
+  const top = primaryItems.map((item, idx) => ({
     name: item.name,
     value: toNumber(item.amount),
     share: item.share_pct,
     fill: PALETTE[idx % PALETTE.length],
   }));
+
+  if (remainderItems.length > 0) {
+    const otherCents = remainderItems.reduce((acc, item) => acc + Math.round(toNumber(item.amount) * 100), 0);
+    const totalCents = items.reduce((acc, item) => acc + Math.round(toNumber(item.amount) * 100), 0);
+    const otherShare = totalCents > 0 ? ((otherCents / totalCents) * 100).toFixed(2) : null;
+    top.push({
+      name: "Other",
+      value: otherCents / 100,
+      share: otherShare,
+      fill: "#94A3B8",
+    });
+  }
 
   if (top.length === 0) {
     return <p className="py-8 text-center text-sm text-slate-400">No data in selected period.</p>;

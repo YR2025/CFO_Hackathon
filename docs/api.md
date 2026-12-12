@@ -84,3 +84,12 @@ All endpoints live under `/api/v1/cfo-agent`, enforce JWT + `X-Company-Id` tenan
 - `GET /cfo-agent/insights?start_date&end_date&currency&lang` — Up to 3 proactive deterministic financial insights (`lang=en|ar`, defaults to configured `CFO_AGENT_DEFAULT_LANGUAGE`) (viewer+).
 - `GET /cfo-agent/approvals` — Paginated human-in-the-loop approval queue with optional `status` and `run_id` filters (viewer+).
 - `POST /cfo-agent/approvals/{approval_id}/decision` — Atomically approve or reject a recommendation (admin/owner only; executes only allowlisted non-ledger actions; returns `409` on repeat decision).
+
+### CFO Agent v1.3–v1.5 Additions (Additive, Backward-Compatible)
+- **Registered Tools (23 total)** (`GET /cfo-agent/tools`): Includes `get_change_drivers` (period-over-period driver drill-down by vendor/department/customer with `record_ids`) and `estimate_marketing_response` (correlational OLS `rho_hat` estimate with leverage check `top_point_share` and `reliable` flag).
+- **`POST /cfo-agent/runs`**: Optional `revenue_coefficient` (`0..10`, default `0`) and `mode` (`boardroom | single_agent`).
+- **`GET /cfo-agent/runs/{run_id}`**: Includes `facts[]` (`F1..Fn` and named keys `F_rho_hat`, `F_breakeven`), `assumptions[]`, `fallback_reason` (`disabled | ollama_unavailable | timeout | busy | invalid_output | time_budget`), `elapsed_ms`, Round 2 `agents[].responds_to` + `claim_rendered`, and `memo.coefficient_scan[]`, `memo.breakeven_coefficient`, `memo.assumptions_detail[]`.
+- **`POST /cfo-agent/chat`**: Optional `agent` (`auto | cfo | growth | risk | operations`) and `run_id`; returns `role`, `answer_rendered` (`RenderedText`: `{template, text, spans: [{start, end, fact_key, evidence_id}]}`), 4-level `drill_down[]`, `recommendations[]`, and `facts[]`; enforces per-user concurrency guard (`429`).
+- **Scenario Lab (`POST /cfo-agent/scenarios/{type}`)**:
+  - `lp` (`budget_optimize`): returns `unit` (`"thousand_EGP"`), `input_total_egp`, `return_gross`, `return_net`, `unallocated`, `shadow_price`, and explicit OLS contradiction warning.
+  - `monte_carlo`: returns `target`, `target_source` (`"data" | "user"`), `sigma_mode` (`"all_changes" | "excluding_last"`), `median`, `p5`, `p95`, `prob_below_target`.

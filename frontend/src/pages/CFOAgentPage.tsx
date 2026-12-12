@@ -38,7 +38,6 @@ import { ScenarioLab } from "../components/cfo_agent/ScenarioLab";
 import { ToolCallsPanel } from "../components/cfo_agent/ToolCallsPanel";
 import { WaterfallChart } from "../components/cfo_agent/WaterfallChart";
 import {
-  CFO_AGENT_DISCLAIMER_AR,
   CFO_AGENT_DISCLAIMER_EN,
   POLL_INTERVAL_MS,
   canDecideApprovals,
@@ -933,9 +932,6 @@ export const CFOAgentPage: React.FC = () => {
       {/* Permanent Compliance Disclaimer */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-700">
         <span className="font-medium">{CFO_AGENT_DISCLAIMER_EN}</span>
-        <span dir="rtl" className="font-semibold text-slate-800">
-          {CFO_AGENT_DISCLAIMER_AR}
-        </span>
       </div>
 
       {/* Workspace Tabs */}

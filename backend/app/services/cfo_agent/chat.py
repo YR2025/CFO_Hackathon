@@ -17,12 +17,16 @@ from app.api.deps import TenantContext
 from app.core.config import get_settings
 from app.services.cfo_agent.contracts import (
     ChatResponse,
+    DrillDownItem,
+    Fact,
     PeriodWindow,
+    Recommendation,
     ToolCallRecord,
     ToolEvidence,
     ToolRegistryProtocol,
     ToolResult,
 )
+from app.services.cfo_agent.facts import build_rendered_from_plain_text, extract_facts_from_tool_call
 from app.services.cfo_agent.language import LanguageCode, detect_language
 from app.services.cfo_agent.planner import (
     ARABIC_CATEGORY_ALIASES,
@@ -125,6 +129,23 @@ def _detect_missing_entity_request(question: str, available_names: set[str]) -> 
     return None
 
 
+def _resolve_chat_role(
+    question: str,
+    q_type: Literal["descriptive", "diagnostic", "prescriptive"],
+    requested_agent: Literal["auto", "cfo", "growth", "risk", "operations"],
+) -> Literal["cfo", "growth", "risk", "operations"]:
+    if requested_agent != "auto":
+        return requested_agent
+    ql = (question or "").lower()
+    if any(k in ql for k in ("risk", "monte", "prob", "مخاطر", "احتمال", "حساسية")):
+        return "risk"
+    if any(k in ql for k in ("revenue", "growth", "sales", "إيراد", "مبيعات", "نمو")):
+        return "growth"
+    if any(k in ql for k in ("waste", "vendor", "operations", "هدر", "تشغيل", "مورد", "تكلفة")):
+        return "operations"
+    return "cfo"
+
+
 def answer_chat(
     db: Session | None,
     ctx: TenantContext,
@@ -132,6 +153,7 @@ def answer_chat(
     period: PeriodWindow,
     currency: str = "EGP",
     *,
+    agent: Literal["auto", "cfo", "growth", "risk", "operations"] = "auto",
     tool_registry: ToolRegistryProtocol | None = None,
     ai_service: LocalAIService | None = None,
 ) -> ChatResponse:
@@ -141,6 +163,7 @@ def answer_chat(
     registry = resolve_tool_registry(tool_registry)
     local_ai = ai_service or get_local_ai_service()
     q_type = classify_question(question)
+    active_role = _resolve_chat_role(question, q_type, agent)
     prev_period = compute_previous_period(period)
 
     # 1. Check company dimensions & missing-entity abstention first
@@ -432,11 +455,167 @@ def answer_chat(
     except (ProtocolFallbackRequired, Exception):
         warnings.append("Local AI unavailable for chat phrasing; returned verified deterministic answer.")
 
+    # Build v1.2 structured Facts, diagnostic 4-level drill_down, and RenderedText
+    chat_facts: list[Fact] = []
+    for tc in tool_calls:
+        if tc.ok:
+            chat_facts.extend(
+                extract_facts_from_tool_call(
+                    tc,
+                    start_index=len(chat_facts) + 1,
+                    currency=ccy,
+                    period_start=period.start_date,
+                    period_end=period.end_date,
+                )
+            )
+
+    drill_down: list[DrillDownItem] = []
+    chat_recs: list[Recommendation] = []
+    if q_type == "diagnostic":
+        # Level 1: metric (from overview / compare_periods / waterfall)
+        wf_tc = next((tc for tc in tool_calls if tc.tool_name == "get_waterfall" and tc.ok), None)
+        if wf_tc:
+            drill_down.append(
+                DrillDownItem(
+                    level="metric",
+                    label="Net Profit" if lang == "en" else "صافي الربح",
+                    previous=str(wf_tc.output_payload.get("start_profit") or ""),
+                    current=str(wf_tc.output_payload.get("end_profit") or ""),
+                    delta=str(wf_tc.output_payload.get("net_change") or ""),
+                    evidence_id=wf_tc.evidence_id,
+                )
+            )
+            top_neg = wf_tc.output_payload.get("top_negative_contributor")
+            if not isinstance(top_neg, dict) or not top_neg.get("label"):
+                wf_items = wf_tc.output_payload.get("items") or []
+                neg_deltas = [
+                    it
+                    for it in wf_items
+                    if isinstance(it, dict)
+                    and it.get("type") == "delta"
+                    and str(it.get("label") or "").lower() != "revenue"
+                    and Decimal(str(it.get("value") or "0")) < Decimal("0")
+                ]
+                if neg_deltas:
+                    top_neg = min(neg_deltas, key=lambda it: Decimal(str(it.get("value") or "0")))
+            top_cat = str(top_neg.get("label")) if isinstance(top_neg, dict) and top_neg.get("label") else None
+            if top_cat:
+                drill_down.append(
+                    DrillDownItem(
+                        level="category",
+                        label=top_cat,
+                        delta=str(top_neg.get("value") or ""),
+                        evidence_id=wf_tc.evidence_id,
+                    )
+                )
+                # Level 3: vendor drivers via get_change_drivers
+                drv_tc = _run(
+                    "get_change_drivers",
+                    {
+                        "period_a_start": str(prev_period.start_date),
+                        "period_a_end": str(prev_period.end_date),
+                        "period_b_start": str(period.start_date),
+                        "period_b_end": str(period.end_date),
+                        "currency": ccy,
+                        "metric": "expenses",
+                        "category": top_cat,
+                        "group_by": "vendor",
+                        "top_n": 5,
+                    },
+                )
+                if drv_tc.ok:
+                    chat_facts.extend(
+                        extract_facts_from_tool_call(
+                            drv_tc,
+                            start_index=len(chat_facts) + 1,
+                            currency=ccy,
+                            period_start=period.start_date,
+                            period_end=period.end_date,
+                        )
+                    )
+                    if drv_tc.evidence_id not in final_ev_ids:
+                        final_ev_ids.append(drv_tc.evidence_id)
+                    for item in (drv_tc.output_payload.get("items") or [])[:3]:
+                        if isinstance(item, dict):
+                            drill_down.append(
+                                DrillDownItem(
+                                    level="vendor",
+                                    label=str(item.get("label") or ""),
+                                    previous=str(item.get("previous") or ""),
+                                    current=str(item.get("current") or ""),
+                                    delta=str(item.get("delta") or ""),
+                                    share_of_change_pct=(
+                                        str(item["share_of_change_pct"])
+                                        if item.get("share_of_change_pct") is not None
+                                        else None
+                                    ),
+                                    evidence_id=drv_tc.evidence_id,
+                                    record_ids=list(item.get("record_ids") or [])[:5],
+                                )
+                            )
+                            if (
+                                item.get("share_of_change_pct") is not None
+                                and Decimal(str(item["share_of_change_pct"])) >= Decimal("50")
+                                and not chat_recs
+                            ):
+                                chat_recs.append(
+                                    Recommendation(
+                                        priority="high",
+                                        action_type="review_vendor_contract",
+                                        title=f"Review vendor spend increase: {item.get('label')}",
+                                        rationale=(
+                                            f"{item.get('label')} accounted for {item.get('share_of_change_pct')}% "
+                                            f"({item.get('delta')} {ccy}) of the {top_cat} increase."
+                                        ),
+                                        requires_approval=True,
+                                        proposed_payload={
+                                            "vendor": item.get("label"),
+                                            "category": top_cat,
+                                            "delta": item.get("delta"),
+                                            "currency": ccy,
+                                        },
+                                    )
+                                )
+                # Level 4: top 5 transactions in that category
+                tx_tc = _run(
+                    "search_transactions",
+                    {
+                        "start_date": str(period.start_date),
+                        "end_date": str(period.end_date),
+                        "currency": ccy,
+                        "type": "expense",
+                        "category": top_cat,
+                        "sort_by": "amount",
+                        "sort_dir": "desc",
+                        "page_size": 5,
+                    },
+                )
+                if tx_tc.ok:
+                    if tx_tc.evidence_id not in final_ev_ids:
+                        final_ev_ids.append(tx_tc.evidence_id)
+                    for row in (tx_tc.output_payload.get("items") or [])[:5]:
+                        if isinstance(row, dict):
+                            drill_down.append(
+                                DrillDownItem(
+                                    level="transaction",
+                                    label=str(row.get("description") or row.get("vendor_name") or row.get("id") or ""),
+                                    current=str(row.get("amount") or ""),
+                                    evidence_id=tx_tc.evidence_id,
+                                    record_ids=[str(row["id"])] if row.get("id") else [],
+                                )
+                            )
+
+    rendered_ans = build_rendered_from_plain_text(final_answer, chat_facts)
     return ChatResponse(
         answer=final_answer,
+        answer_rendered=rendered_ans,
+        role=active_role,
         question_type=q_type,
         evidence_ids=final_ev_ids,
         evidence=all_evidence,
+        drill_down=drill_down,
+        recommendations=chat_recs,
+        facts=chat_facts,
         abstained=False,
         missing=[],
         warnings=list(dict.fromkeys(warnings)),

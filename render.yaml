@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: smartledger-backend
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.5"
+      - key: APP_ENV
+        value: production
+      - key: SMARTLEDGER_DEPLOYMENT_MODE
+        value: local
+      - key: AUTO_SEED_DEMO
+        value: "true"
+      - key: LOCAL_AI_ENABLED
+        value: "false"
+      - key: LOCAL_AI_REQUIRED_ON_STARTUP
+        value: "false"
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false

@@ -17,9 +17,11 @@ from app.services.cfo_agent.contracts import (
     CONTRACT_VERSION,
     FORMULA_VERSION,
     AgentClaim,
+    Assumption,
     CFOAgentRunCreateRequest,
     ChatResponse,
     DecisionSpec,
+    Fact,
     Finding,
     Memo,
     PeriodWindow,
@@ -139,10 +141,13 @@ class CFOAgentRunDetail(CFOAgentRunSummary):
 
     contract_version: str = CONTRACT_VERSION
     formula_version: str = FORMULA_VERSION
+    fallback_reason: str | None = None
     period: PeriodWindow
     previous_period: PeriodWindow | None = None
     steps: list[PlanStep] = Field(default_factory=list)
     tool_calls: list[ToolCallRecord] = Field(default_factory=list)
+    facts: list[Fact] = Field(default_factory=list)
+    assumptions: list[Assumption] = Field(default_factory=list)
     waterfall: list[WaterfallItem] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
     recommendations: list[CFOAgentRecommendationDetail] = Field(default_factory=list)
@@ -180,10 +185,12 @@ class CFOAgentChatRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    question: str = Field(min_length=2, max_length=1000)
+    question: str = Field(min_length=1, max_length=1000)
     start_date: date
     end_date: date
     currency: str = Field(default="EGP", min_length=3, max_length=3)
+    agent: Literal["auto", "cfo", "growth", "risk", "operations"] = "auto"
+    run_id: uuid.UUID | None = None
 
     @field_validator("question")
     @classmethod

@@ -56,14 +56,24 @@ class Settings(BaseSettings):
     local_ai_max_sample_rows: int = Field(default=5)
     local_ai_allow_private_lan: bool = Field(default=True)
 
-    # CFO Agent Runtime Limits (Person 1 coordinated additive config)
+    # CFO Agent Runtime Limits & Feature Flags (v1.3)
+    cfo_agent_strict_facts: bool = Field(default=True)
+    cfo_agent_computed_stances: bool = Field(default=True)
     cfo_agent_max_steps: int = Field(default=6)
-    cfo_agent_max_tool_calls: int = Field(default=10)
-    cfo_agent_run_timeout_seconds: int = Field(default=120)
-    cfo_agent_llm_call_timeout_seconds: int = Field(default=30)
+    cfo_agent_max_tool_calls: int = Field(default=24)
+    cfo_agent_max_llm_calls: int = Field(default=10)
+    cfo_agent_run_timeout_seconds: int = Field(default=300)
+    cfo_agent_llm_call_timeout_seconds: int = Field(default=45)
+    cfo_agent_llm_retries: int = Field(default=1)
+    cfo_agent_boardroom_llm_rounds: int = Field(default=2)
+    cfo_agent_prompt_max_tokens: int = Field(default=1100)
+    cfo_agent_num_ctx: int = Field(default=2048)
     cfo_agent_tool_output_max_chars: int = Field(default=12000)
     cfo_agent_demo_mode: bool = Field(default=False)
     cfo_agent_default_language: str = Field(default="en")
+    cfo_agent_default_revenue_coefficient: str = Field(default="0")
+    cfo_agent_growth_revenue_coefficient: str | None = Field(default=None)
+    cfo_agent_mc_robust_sigma: bool = Field(default=False)
 
     @property
     def cors_origin_list(self) -> List[str]:

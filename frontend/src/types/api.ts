@@ -913,6 +913,67 @@ export type CFOAgentScenarioType =
   | "spc"
   | "roi";
 
+export type CFOAgentChatAgent = "auto" | CFOAgentRole;
+
+export interface Fact {
+  key: string;
+  label: string;
+  label_ar?: string;
+  label_en?: string;
+  value: string | null;
+  kind: "money" | "pct" | "count" | "ratio" | "category" | "date";
+  currency: string | null;
+  period_start: string | null;
+  period_end: string | null;
+  evidence_id: string;
+  data_path: string;
+  source?: "data" | "assumption" | "user";
+  is_ranking?: boolean;
+}
+
+export interface TextSpan {
+  start: number;
+  end: number;
+  fact_key: string;
+  evidence_id: string;
+}
+
+export interface RenderedText {
+  template: string;
+  text: string;
+  spans: TextSpan[];
+}
+
+export interface Assumption {
+  name: string;
+  label?: string;
+  label_ar?: string;
+  label_en?: string;
+  value: string;
+  source: "default" | "user" | "data" | "data_estimate";
+  reliable?: boolean | null;
+  note: string;
+}
+
+export interface CoefficientPoint {
+  rho: string;
+  label?: string;
+  revenue_delta: string;
+  profit_delta: string;
+  evidence_id: string;
+}
+
+export interface DrillDownItem {
+  level: "metric" | "category" | "vendor" | "department" | "customer" | "transaction";
+  label: string;
+  previous?: string | null;
+  current?: string | null;
+  delta?: string | null;
+  share_of_change_pct?: string | null;
+  evidence_id: string;
+  record_ids: string[];
+}
+
 export interface PeriodWindow {
   start_date: string;
   end_date: string;
@@ -974,6 +1035,8 @@ export interface Finding {
   category: string;
   title: string;
   detail: string;
+  detail_rendered?: RenderedText | null;
+  fact_keys?: string[];
   currency: string;
   period_start: string;
   period_end: string;
@@ -985,6 +1048,8 @@ export interface Recommendation {
   action_type: string;
   title: string;
   rationale: string;
+  rationale_rendered?: RenderedText | null;
+  fact_keys?: string[];
   requires_approval: boolean;
   proposed_payload: Record<string, unknown>;
   finding_index: number | null;
@@ -1003,6 +1068,9 @@ export interface AgentClaim {
   round: number;
   stance: CFOAgentStance;
   claim: string;
+  claim_rendered?: RenderedText | null;
+  fact_keys?: string[];
+  responds_to?: string | null;
   confidence: number;
   objection_to_me: string;
   evidence_ids: string[];
@@ -1018,9 +1086,14 @@ export interface VerifierEvent {
 
 export interface Memo {
   recommendation: string;
+  recommendation_rendered?: RenderedText | null;
   agreed: string[];
   disagreements: string[];
   assumptions: string[];
+  assumptions_detail?: Assumption[];
+  structured_assumptions?: Assumption[];
+  coefficient_scan?: CoefficientPoint[];
+  breakeven_coefficient?: string | null;
   evidence_ids: string[];
   confidence: number;
   consensus_pct: number;
@@ -1044,6 +1117,8 @@ export interface CFOAgentRunCreateRequest {
   currency: string;
   allow_deterministic_fallback?: boolean;
   decision?: DecisionSpec | null;
+  revenue_coefficient?: number | string | null;
+  mode?: "boardroom" | "single_agent";
   demo_plant_wrong_number?: boolean;
 }
 
@@ -1113,10 +1188,13 @@ export interface CFOAgentApprovalDecisionRequest {
 export interface CFOAgentRunDetail extends CFOAgentRunSummary {
   contract_version: string;
   formula_version: string;
+  fallback_reason?: string | null;
   period: PeriodWindow;
   previous_period: PeriodWindow | null;
   steps: PlanStep[];
   tool_calls: ToolCallRecord[];
+  facts?: Fact[];
+  assumptions?: Assumption[];
   waterfall: WaterfallItem[];
   findings: Finding[];
   recommendations: CFOAgentRecommendationDetail[];
@@ -1152,13 +1230,20 @@ export interface CFOAgentChatRequest {
   start_date: string;
   end_date: string;
   currency: string;
+  agent?: CFOAgentChatAgent;
+  run_id?: string | null;
 }
 
 export interface ChatResponse {
   answer: string;
+  answer_rendered?: RenderedText | null;
+  role?: string | null;
   question_type: CFOAgentChatQuestionType;
   evidence_ids: string[];
   evidence: ToolEvidence[];
+  drill_down?: DrillDownItem[];
+  recommendations?: Recommendation[];
+  facts?: Fact[];
   abstained: boolean;
   missing: string[];
   warnings: string[];
@@ -1194,6 +1279,21 @@ export interface CFOAgentInsightsResponse {
   insights: Finding[];
   warnings: string[];
   assumptions: string[];
+}
+
+export interface MonteCarloResultData {
+  result_type?: CFOAgentResultType;
+  currency?: string;
+  n?: number;
+  seed?: number;
+  target?: string;
+  target_source?: "data" | "user";
+  sigma_mode?: "all_changes" | "excluding_last" | "user";
+  median?: string;
+  p5?: string;
+  p95?: string;
+  prob_below_target?: string;
+  prob_below_target_pct?: string;
 }
 
 // Scenario Lab strongly typed request payloads (matching tool_schemas.py, extra="forbid", zero company_id)

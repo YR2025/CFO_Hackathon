@@ -56,6 +56,7 @@ export const ExpensesPage: React.FC = () => {
           start_date: dateRange.startDate,
           end_date: dateRange.endDate,
           type: "expense",
+          status: "posted",
           currency,
           vendor_id: vendorId || undefined,
           category_id: categoryId || undefined,

@@ -167,6 +167,104 @@ class MockToolRegistry:
         month_data = DELTA_MONTHLY.get((end_d.year, end_d.month), DELTA_MONTHLY[(2026, 12)])
         prev_data = DELTA_MONTHLY.get((2026, 11))
 
+        if name == "estimate_marketing_response":
+            cat = str(raw_args.get("category") or "Marketing")
+            return ToolResult(
+                tool_name=name,
+                ok=True,
+                currency=currency,
+                period=period,
+                summary=f"Estimated {cat} OLS slope ({currency}, 11 monthly deltas): rho_hat=0.4427, naive_last_ratio=0.5738, top_point_share=0.8929, reliable=False.",
+                data={
+                    "result_type": "estimated",
+                    "source": "data_estimate",
+                    "category": cat,
+                    "rho_hat": "0.4427",
+                    "rho_hat_exact": str(Decimal("1500") / Decimal("3388")),
+                    "n_points": 11,
+                    "naive_last_ratio": "0.5738",
+                    "top_point_share": "0.8929",
+                    "reliable": False,
+                },
+                evidence=[
+                    ToolEvidence(
+                        source_type="marketing_response_ols",
+                        label=f"OLS Spend-to-Revenue Estimate: {cat} ({currency})",
+                        record_ids=[],
+                        metrics={
+                            "rho_hat": "0.4427",
+                            "n_points": 11,
+                            "naive_last_ratio": "0.5738",
+                            "top_point_share": "0.8929",
+                            "reliable": False,
+                        },
+                    )
+                ],
+                warnings=[
+                    "Correlational OLS estimate only, not causal.",
+                    "Unreliable estimate (n_points=11 < 23, top_point_share=0.8929 > 0.50).",
+                ],
+            )
+
+        if name == "get_change_drivers":
+            cat = str(raw_args.get("category") or "Marketing")
+            group_by = str(raw_args.get("group_by") or "vendor")
+            items = [
+                {
+                    "label": "Digital Ads Co",
+                    "previous": "70000.00",
+                    "current": "118000.00",
+                    "delta": "48000.00",
+                    "share_of_change_pct": "78.69",
+                    "record_ids": ["mock-tx-da-1"],
+                },
+                {
+                    "label": "Events Agency",
+                    "previous": "45000.00",
+                    "current": "58000.00",
+                    "delta": "13000.00",
+                    "share_of_change_pct": "21.31",
+                    "record_ids": ["mock-tx-ev-1"],
+                },
+                {
+                    "label": "Print & PR",
+                    "previous": "38000.00",
+                    "current": "38000.00",
+                    "delta": "0.00",
+                    "share_of_change_pct": "0.00",
+                    "record_ids": ["mock-tx-pr-1"],
+                },
+            ]
+            return ToolResult(
+                tool_name=name,
+                ok=True,
+                currency=currency,
+                period=period,
+                summary=f"Change drivers for expenses ({cat}) by {group_by}: total delta 61000.00, top driver 'Digital Ads Co' (48000.00).",
+                data={
+                    "metric": str(raw_args.get("metric") or "expenses"),
+                    "category": cat,
+                    "group_by": group_by,
+                    "total_previous": "153000.00",
+                    "total_current": "214000.00",
+                    "total_delta": "61000.00",
+                    "items": items,
+                    "top_driver": items[0],
+                },
+                evidence=[
+                    ToolEvidence(
+                        source_type="analytics_change_drivers",
+                        label=f"Change Drivers: {cat} by {group_by} ({currency})",
+                        record_ids=["mock-tx-da-1", "mock-tx-ev-1"],
+                        metrics={
+                            "total_delta": "61000.00",
+                            "top_driver_label": "Digital Ads Co",
+                            "top_driver_delta": "48000.00",
+                        },
+                    )
+                ],
+            )
+
         if name == "get_executive_overview":
             rev = month_data["revenue"]
             exp = month_data["expenses"]

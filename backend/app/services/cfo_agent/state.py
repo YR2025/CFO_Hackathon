@@ -8,8 +8,10 @@ from typing import Any
 
 from app.services.cfo_agent.contracts import (
     AgentRunState,
+    Assumption,
     CancelChecker,
     CFOAgentRunCreateRequest,
+    Fact,
     PeriodWindow,
     PlanStep,
     ProgressCallback,
@@ -18,6 +20,7 @@ from app.services.cfo_agent.contracts import (
     ToolCallRecord,
     ToolResult,
 )
+from app.services.cfo_agent.facts import extract_facts_from_tool_call
 
 
 _STATE_TIER1_VERBOSE_KEYS: frozenset[str] = frozenset(
@@ -219,6 +222,8 @@ class RuntimeStateManager:
             period=PeriodWindow(start_date=request.start_date, end_date=request.end_date),
             previous_period=previous_period,
             decision=request.decision,
+            revenue_coefficient=request.revenue_coefficient,
+            mode=request.mode,
             demo_plant_wrong_number=request.demo_plant_wrong_number,
             status="running",
             max_steps=max_steps,
@@ -381,6 +386,15 @@ class RuntimeStateManager:
                 message=f"[{eid}] {tool_name} -> {'ok' if result.ok else result.error_code}",
             )
         )
+        if record.ok:
+            new_facts = extract_facts_from_tool_call(
+                record,
+                start_index=len(self.state.facts) + 1,
+                currency=self.state.currency,
+                period_start=self.state.period.start_date,
+                period_end=self.state.period.end_date,
+            )
+            self.state.facts.extend(new_facts)
         return record
 
     def add_warning(self, message: str) -> None:
@@ -435,6 +449,7 @@ class RuntimeStateManager:
         return RunResult(
             status=status,  # type: ignore[arg-type]
             execution_mode=self.state.execution_mode,
+            fallback_reason=self.state.fallback_reason,
             model_name=self.state.model_name,
             currency=self.state.currency,
             period=self.state.period,
@@ -442,6 +457,8 @@ class RuntimeStateManager:
             executive_summary=self.state.executive_summary,
             steps=self.state.steps,
             tool_calls=self.state.tool_calls,
+            facts=self.state.facts,
+            assumptions=self.state.assumptions,
             waterfall=self.state.waterfall,
             findings=self.state.findings,
             recommendations=self.state.recommendations,

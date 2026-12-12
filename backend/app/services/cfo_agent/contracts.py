@@ -19,9 +19,9 @@ from sqlalchemy.orm import Session
 from app.api.deps import TenantContext
 
 CONTRACT_VERSION = "1.1"
-FORMULA_VERSION = "1.1.0"
+FORMULA_VERSION = "1.3"
 
-# Canonical 21 tool names frozen across P1, P2, P3, P4, and P5.
+# Canonical 23 tool names (v1.3 adds get_change_drivers + estimate_marketing_response).
 TOOL_NAMES: tuple[str, ...] = (
     # Core service wrappers (10)
     "get_executive_overview",
@@ -34,9 +34,11 @@ TOOL_NAMES: tuple[str, ...] = (
     "get_transaction_detail",
     "get_company_dimensions",
     "inspect_data_quality",
-    # Analytical & operations-research tools (11)
+    # Analytical & operations-research tools (13)
     "compare_periods",
     "get_waterfall",
+    "get_change_drivers",
+    "estimate_marketing_response",
     "simulate_change",
     "forecast",
     "monte_carlo",
@@ -65,13 +67,84 @@ SCENARIO_TOOL_ALIASES: dict[str, str] = {
     "roi_analysis": "roi_analysis",
 }
 
-# Role-scoped tool allowlists enforced by Boardroom (Master Guide Section 11.3).
+# Role-scoped tool allowlists enforced by Boardroom (v1.3 TOOL-06 removes budget_optimize from operations).
 BOARDROOM_ROLE_TOOLS: dict[str, tuple[str, ...]] = {
-    "cfo": ("get_budget_variance", "get_waterfall", "pareto"),
-    "growth": ("compare_periods", "forecast", "roi_analysis", "simulate_change"),
+    "cfo": ("get_budget_variance", "get_waterfall", "pareto", "get_change_drivers"),
+    "growth": ("compare_periods", "forecast", "roi_analysis", "simulate_change", "estimate_marketing_response"),
     "risk": ("monte_carlo", "sensitivity", "what_if"),
-    "operations": ("pareto", "spc_check", "budget_optimize"),
+    "operations": ("pareto", "spc_check", "get_change_drivers"),
 }
+
+
+class Fact(BaseModel):
+    """Structured deterministic fact extracted from a tool result (v1.3 AI-01)."""
+
+    key: str  # "F1", "F2", ...
+    label: str
+    label_ar: str = ""
+    label_en: str = ""
+    value: str | None = None
+    kind: Literal["money", "pct", "count", "ratio", "category", "date"]
+    currency: str | None = None
+    period_start: date | None = None
+    period_end: date | None = None
+    evidence_id: str
+    data_path: str = ""
+    source: Literal["data", "assumption", "user"] = "data"
+    is_ranking: bool = False
+
+
+class TextSpan(BaseModel):
+    """Character span mapping a rendered fact value back to its Fact key and evidence_id."""
+
+    start: int = Field(ge=0)
+    end: int = Field(ge=0)
+    fact_key: str
+    evidence_id: str
+
+
+class RenderedText(BaseModel):
+    """Rendered text produced strictly from `{Fn}` placeholders and deterministic Facts."""
+
+    template: str
+    text: str
+    spans: list[TextSpan] = Field(default_factory=list)
+
+
+class Assumption(BaseModel):
+    """Explicit modeling assumption surfaced to the user (v1.3 G-3)."""
+
+    name: str
+    label: str = ""
+    label_ar: str = ""
+    label_en: str = ""
+    value: str
+    source: Literal["default", "user", "data", "data_estimate"] = "default"
+    reliable: bool | None = None
+    note: str = ""
+
+
+class CoefficientPoint(BaseModel):
+    """Single point in the Boardroom revenue_coefficient (rho) sensitivity scan."""
+
+    rho: str
+    label: str = ""
+    revenue_delta: str
+    profit_delta: str
+    evidence_id: str = ""
+
+
+class DrillDownItem(BaseModel):
+    """Single level in a diagnostic Chat drill-down tree (metric -> category -> vendor -> tx)."""
+
+    level: Literal["metric", "category", "vendor", "department", "customer", "transaction"]
+    label: str
+    previous: str | None = None
+    current: str | None = None
+    delta: str | None = None
+    share_of_change_pct: str | None = None
+    evidence_id: str = ""
+    record_ids: list[str] = Field(default_factory=list)
 
 
 class PeriodWindow(BaseModel):
@@ -187,6 +260,8 @@ class Finding(BaseModel):
     category: str
     title: str
     detail: str
+    detail_rendered: RenderedText | None = None
+    fact_keys: list[str] = Field(default_factory=list)
     currency: str
     period_start: date
     period_end: date
@@ -200,6 +275,8 @@ class Recommendation(BaseModel):
     action_type: str
     title: str
     rationale: str
+    rationale_rendered: RenderedText | None = None
+    fact_keys: list[str] = Field(default_factory=list)
     requires_approval: bool = True
     proposed_payload: dict[str, Any] = Field(default_factory=dict)
     finding_index: int | None = None
@@ -215,6 +292,9 @@ class AgentClaim(BaseModel):
     round: int = Field(default=1, ge=1, le=2)
     stance: Literal["support", "oppose", "caution", "alternative"]
     claim: str
+    claim_rendered: RenderedText | None = None
+    fact_keys: list[str] = Field(default_factory=list)
+    responds_to: str | None = None
     confidence: float = Field(default=0.75, ge=0.0, le=1.0)
     objection_to_me: str = Field(
         default="",
@@ -241,9 +321,14 @@ class Memo(BaseModel):
     """Final Moderator Boardroom memo assembled in deterministic code and verified."""
 
     recommendation: str
+    recommendation_rendered: RenderedText | None = None
     agreed: list[str] = Field(default_factory=list)
     disagreements: list[str] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
+    assumptions_detail: list[Assumption] = Field(default_factory=list)
+    structured_assumptions: list[Assumption] = Field(default_factory=list)
+    coefficient_scan: list[CoefficientPoint] = Field(default_factory=list)
+    breakeven_coefficient: str | None = None
     evidence_ids: list[str] = Field(default_factory=list)
     confidence: float = Field(default=0.75, ge=0.0, le=1.0)
     consensus_pct: int = Field(default=0, ge=0, le=100)
@@ -263,12 +348,14 @@ class DecisionSpec(BaseModel):
 class CFOAgentRunCreateRequest(BaseModel):
     """Request contract for launching a CFO Agent investigation run."""
 
-    objective: str = Field(min_length=2, max_length=1000)
+    objective: str = Field(min_length=1, max_length=1000)
     start_date: date
     end_date: date
     currency: str = Field(default="EGP", min_length=3, max_length=3)
     allow_deterministic_fallback: bool = True
     decision: DecisionSpec | None = None
+    revenue_coefficient: Decimal | None = Field(default=None, ge=Decimal("0"), le=Decimal("10"))
+    mode: Literal["boardroom", "single_agent"] = "boardroom"
     demo_plant_wrong_number: bool = False
 
     @field_validator("objective")
@@ -347,10 +434,14 @@ class ProgressEvent(BaseModel):
         "run_cancelled",
         "run_failed",
     ]
+    stage: Literal["investigation", "boardroom", "synthesis", "verification"] | None = None
     status: Literal["queued", "running", "completed", "failed", "cancelled"] = "running"
     step_index: int = Field(default=0, ge=0)
     step_title: str | None = None
     step_status: Literal["pending", "running", "completed", "skipped", "failed"] | None = None
+    agent: str | None = None
+    round: int | None = None
+    elapsed_ms: int = Field(default=0, ge=0)
     tool_call: ToolCallRecord | None = None
     message: str = ""
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -363,6 +454,7 @@ class RunResult(BaseModel):
     formula_version: str = FORMULA_VERSION
     status: Literal["completed", "failed", "cancelled"] = "completed"
     execution_mode: Literal["local_ai", "deterministic_fallback"] = "deterministic_fallback"
+    fallback_reason: str | None = None
     model_name: str | None = None
     currency: str
     period: PeriodWindow
@@ -370,6 +462,8 @@ class RunResult(BaseModel):
     executive_summary: str = ""
     steps: list[PlanStep] = Field(default_factory=list)
     tool_calls: list[ToolCallRecord] = Field(default_factory=list)
+    facts: list[Fact] = Field(default_factory=list)
+    assumptions: list[Assumption] = Field(default_factory=list)
     waterfall: list[WaterfallItem] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
     recommendations: list[Recommendation] = Field(default_factory=list)
@@ -386,9 +480,14 @@ class ChatResponse(BaseModel):
     """Structured Financial Chat response with verified evidence or explicit abstention."""
 
     answer: str
+    answer_rendered: RenderedText | None = None
+    role: str | None = None
     question_type: Literal["descriptive", "diagnostic", "prescriptive"] = "descriptive"
     evidence_ids: list[str] = Field(default_factory=list)
     evidence: list[ToolEvidence] = Field(default_factory=list)
+    drill_down: list[DrillDownItem] = Field(default_factory=list)
+    recommendations: list[Recommendation] = Field(default_factory=list)
+    facts: list[Fact] = Field(default_factory=list)
     abstained: bool = False
     missing: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
@@ -402,17 +501,24 @@ class AgentRunState(BaseModel):
     period: PeriodWindow
     previous_period: PeriodWindow | None = None
     decision: DecisionSpec | None = None
+    revenue_coefficient: Decimal | None = None
+    mode: Literal["boardroom", "single_agent"] = "boardroom"
     demo_plant_wrong_number: bool = False
     status: Literal["queued", "running", "completed", "failed", "cancelled"] = "queued"
     execution_mode: Literal["local_ai", "deterministic_fallback"] = "deterministic_fallback"
+    fallback_reason: str | None = None
     model_name: str | None = None
     step_count: int = 0
     tool_call_count: int = 0
+    llm_call_count: int = 0
     max_steps: int = 6
-    max_tool_calls: int = 10
+    max_tool_calls: int = 12
+    max_llm_calls: int = 10
     started_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     steps: list[PlanStep] = Field(default_factory=list)
     tool_calls: list[ToolCallRecord] = Field(default_factory=list)
+    facts: list[Fact] = Field(default_factory=list)
+    assumptions: list[Assumption] = Field(default_factory=list)
     waterfall: list[WaterfallItem] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
     recommendations: list[Recommendation] = Field(default_factory=list)

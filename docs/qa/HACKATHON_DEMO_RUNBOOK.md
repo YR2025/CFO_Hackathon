@@ -1,5 +1,13 @@
 # SmartLedger Autonomous CFO Agent — Hackathon Demo Runbook
 
+> **v1.6 Final Verified Numbers (Supersedes legacy PDF / 359k / 215k demo notes):**
+> - **Tools & Endpoints:** `23` registered read-only tools (`GET /api/v1/cfo-agent/tools`), `13` canonical endpoints, **Interactive 7-Section Executive Report** inside the app (no CFO Agent PDF export).
+> - **FY2026 Clean Dataset (`v13_2026`):** FY Revenue `13,715,000` · Expenses `9,809,000` · Profit `3,906,000` · Dec Revenue `1,205,000` / Expenses `906,000` / Profit `299,000` · AR `55,000` (`Nile Retail`).
+> - **OLS & ρ Scan (`-15% Marketing = -32,100`):** `rho_hat = 0.4427` (`n=11`, `reliable=False`) · `ρ=0` → `+32,100.00` · `ρ=ρ̂` → `+17,888.08` · `ρ=1` (breakeven) → `0.00` · `ρ=1.6` → `-19,260.00`.
+> - **Boardroom (`-15% Marketing`):** `CFO=support`, `Growth=caution`, `Risk=caution`, `Operations=alternative` → **`consensus_pct = 50%`** (with Round 2 `responds_to` rebuttals).
+> - **LP Demo (`total = 155,000 EGP` = `155` thousand_EGP):** `Digital 40 / Partnerships 95 / Events 20` → Gross `475.00`, Net `320.00`, Shadow `3.40` + OLS contradiction warning (`215` → `90/100/25 = 646.00` is math test only).
+> - **Monte Carlo (Option A, `n=5000`, `seed=42`):** `target = 327,909.09` (`target_source="data"`), `sigma_mode="all_changes"`, `median = 298,635.96`, `P5 = 252,584.14`, `P95 = 344,754.67`, `prob_below_target = 0.85` (`84.90%`).
+
 - **Central Business Question:** *"The company is growing, but is it becoming less profitable?"*
 - **Follow-Up Decision Prompt:** *"What happens if we reduce marketing expenses by 15%?"* (`decision: { category: "Marketing", change_pct: -15 }`)
 - **Demo Dataset:** Delta Manufacturing Co (`backend/sample_data/demo_cfo_agent/*`, 12 months FY2026, EGP, `seed=42`, `status="posted"`)

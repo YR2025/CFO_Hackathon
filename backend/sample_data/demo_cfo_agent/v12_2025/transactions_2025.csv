@@ -1,0 +1,77 @@
+source_row_id,transaction_date,type,description,amount,currency,category,department,customer,vendor,status,payment_status,outstanding_amount,operating_classification
+V12-0001,2025-01-15,revenue,Monthly Revenue 2025-01,1140000.00,EGP,Product Sales,Sales,Enterprise Clients,,posted,paid,0.00,operating
+V12-0002,2025-01-15,expense,Marketing spend 2025-01,148000.00,EGP,Marketing,Marketing,,Digital Ads Co,posted,paid,0.00,operating
+V12-0003,2025-01-15,expense,Operations spend 2025-01,298000.00,EGP,Operations,Operations,,Core Logistics,posted,paid,0.00,operating
+V12-0004,2025-01-15,expense,IT spend 2025-01,58000.00,EGP,IT,IT,,CloudGrid,posted,paid,0.00,operating
+V12-0005,2025-01-15,expense,Admin spend 2025-01,49000.00,EGP,Admin,Admin,,Office Services,posted,paid,0.00,operating
+V12-0006,2025-01-15,expense,Salaries spend 2025-01,250000.00,EGP,Salaries,Salaries,,Payroll Services,posted,paid,0.00,operating
+V12-0007,2025-02-15,revenue,Monthly Revenue 2025-02,1150000.00,EGP,Product Sales,Sales,Enterprise Clients,,posted,paid,0.00,operating
+V12-0008,2025-02-15,expense,Marketing spend 2025-02,151000.00,EGP,Marketing,Marketing,,Digital Ads Co,posted,paid,0.00,operating
+V12-0009,2025-02-15,expense,Operations spend 2025-02,301000.00,EGP,Operations,Operations,,Core Logistics,posted,paid,0.00,operating
+V12-0010,2025-02-15,expense,IT spend 2025-02,59000.00,EGP,IT,IT,,CloudGrid,posted,paid,0.00,operating
+V12-0011,2025-02-15,expense,Admin spend 2025-02,50000.00,EGP,Admin,Admin,,Office Services,posted,paid,0.00,operating
+V12-0012,2025-02-15,expense,Salaries spend 2025-02,250000.00,EGP,Salaries,Salaries,,Payroll Services,posted,paid,0.00,operating
+V12-0013,2025-03-15,revenue,Monthly Revenue 2025-03,1145000.00,EGP,Product Sales,Sales,Enterprise Clients,,posted,paid,0.00,operating
+V12-0014,2025-03-15,expense,Marketing spend 2025-03,150000.00,EGP,Marketing,Marketing,,Digital Ads Co,posted,paid,0.00,operating
+V12-0015,2025-03-15,expense,Operations spend 2025-03,299000.00,EGP,Operations,Operations,,Core Logistics,posted,paid,0.00,operating
+V12-0016,2025-03-15,expense,IT spend 2025-03,58000.00,EGP,IT,IT,,CloudGrid,posted,paid,0.00,operating
+V12-0017,2025-03-15,expense,Admin spend 2025-03,50000.00,EGP,Admin,Admin,,Office Services,posted,paid,0.00,operating
+V12-0018,2025-03-15,expense,Salaries spend 2025-03,251000.00,EGP,Salaries,Salaries,,Payroll Services,posted,paid,0.00,operating
+V12-0019,2025-04-15,revenue,Monthly Revenue 2025-04,1160000.00,EGP,Product Sales,Sales,Enterprise Clients,,posted,paid,0.00,operating
+V12-0020,2025-04-15,expense,Marketing spend 2025-04,152000.00,EGP,Marketing,Marketing,,Digital Ads Co,posted,paid,0.00,operating
+V12-0021,2025-04-15,expense,Operations spend 2025-04,302000.00,EGP,Operations,Operations,,Core Logistics,posted,paid,0.00,operating
+V12-0022,2025-04-15,expense,IT spend 2025-04,59000.00,EGP,IT,IT,,CloudGrid,posted,paid,0.00,operating
+V12-0023,2025-04-15,expense,Admin spend 2025-04,49000.00,EGP,Admin,Admin,,Office Services,posted,paid,0.00,operating
+V12-0024,2025-04-15,expense,Salaries spend 2025-04,251000.00,EGP,Salaries,Salaries,,Payroll Services,posted,paid,0.00,operating
+V12-0025,2025-05-15,revenue,Monthly Revenue 2025-05,1155000.00,EGP,Product Sales,Sales,Enterprise Clients,,posted,paid,0.00,operating
+V12-0026,2025-05-15,expense,Marketing spend 2025-05,149000.00,EGP,Marketing,Marketing,,Digital Ads Co,posted,paid,0.00,operating
+V12-0027,2025-05-15,expense,Operations spend 2025-05,300000.00,EGP,Operations,Operations,,Core Logistics,posted,paid,0.00,operating
+V12-0028,2025-05-15,expense,IT spend 2025-05,60000.00,EGP,IT,IT,,CloudGrid,posted,paid,0.00,operating
+V12-0029,2025-05-15,expense,Admin spend 2025-05,50000.00,EGP,Admin,Admin,,Office Services,posted,paid,0.00,operating
+V12-0030,2025-05-15,expense,Salaries spend 2025-05,251000.00,EGP,Salaries,Salaries,,Payroll Services,posted,paid,0.00,operating
+V12-0031,2025-06-15,revenue,Monthly Revenue 2025-06,1165000.00,EGP,Product Sales,Sales,Enterprise Clients,,posted,paid,0.00,operating
+V12-0032,2025-06-15,expense,Marketing spend 2025-06,153000.00,EGP,Marketing,Marketing,,Digital Ads Co,posted,paid,0.00,operating
+V12-0033,2025-06-15,expense,Operations spend 2025-06,304000.00,EGP,Operations,Operations,,Core Logistics,posted,paid,0.00,operating
+V12-0034,2025-06-15,expense,IT spend 2025-06,59000.00,EGP,IT,IT,,CloudGrid,posted,paid,0.00,operating
+V12-0035,2025-06-15,expense,Admin spend 2025-06,50000.00,EGP,Admin,Admin,,Office Services,posted,paid,0.00,operating
+V12-0036,2025-06-15,expense,Salaries spend 2025-06,252000.00,EGP,Salaries,Salaries,,Payroll Services,posted,paid,0.00,operating
+V12-0037,2025-07-15,revenue,Monthly Revenue 2025-07,1158000.00,EGP,Product Sales,Sales,Enterprise Clients,,posted,paid,0.00,operating
+V12-0038,2025-07-15,expense,Marketing spend 2025-07,150000.00,EGP,Marketing,Marketing,,Digital Ads Co,posted,paid,0.00,operating
+V12-0039,2025-07-15,expense,Operations spend 2025-07,301000.00,EGP,Operations,Operations,,Core Logistics,posted,paid,0.00,operating
+V12-0040,2025-07-15,expense,IT spend 2025-07,58000.00,EGP,IT,IT,,CloudGrid,posted,paid,0.00,operating
+V12-0041,2025-07-15,expense,Admin spend 2025-07,49000.00,EGP,Admin,Admin,,Office Services,posted,paid,0.00,operating
+V12-0042,2025-07-15,expense,Salaries spend 2025-07,252000.00,EGP,Salaries,Salaries,,Payroll Services,posted,paid,0.00,operating
+V12-0043,2025-08-15,revenue,Monthly Revenue 2025-08,1162000.00,EGP,Product Sales,Sales,Enterprise Clients,,posted,paid,0.00,operating
+V12-0044,2025-08-15,expense,Marketing spend 2025-08,151000.00,EGP,Marketing,Marketing,,Digital Ads Co,posted,paid,0.00,operating
+V12-0045,2025-08-15,expense,Operations spend 2025-08,302000.00,EGP,Operations,Operations,,Core Logistics,posted,paid,0.00,operating
+V12-0046,2025-08-15,expense,IT spend 2025-08,59000.00,EGP,IT,IT,,CloudGrid,posted,paid,0.00,operating
+V12-0047,2025-08-15,expense,Admin spend 2025-08,50000.00,EGP,Admin,Admin,,Office Services,posted,paid,0.00,operating
+V12-0048,2025-08-15,expense,Salaries spend 2025-08,252000.00,EGP,Salaries,Salaries,,Payroll Services,posted,paid,0.00,operating
+V12-0049,2025-09-15,revenue,Monthly Revenue 2025-09,1168000.00,EGP,Product Sales,Sales,Enterprise Clients,,posted,paid,0.00,operating
+V12-0050,2025-09-15,expense,Marketing spend 2025-09,152000.00,EGP,Marketing,Marketing,,Digital Ads Co,posted,paid,0.00,operating
+V12-0051,2025-09-15,expense,Operations spend 2025-09,300000.00,EGP,Operations,Operations,,Core Logistics,posted,paid,0.00,operating
+V12-0052,2025-09-15,expense,IT spend 2025-09,60000.00,EGP,IT,IT,,CloudGrid,posted,paid,0.00,operating
+V12-0053,2025-09-15,expense,Admin spend 2025-09,50000.00,EGP,Admin,Admin,,Office Services,posted,paid,0.00,operating
+V12-0054,2025-09-15,expense,Salaries spend 2025-09,252000.00,EGP,Salaries,Salaries,,Payroll Services,posted,paid,0.00,operating
+V12-0055,2025-10-15,revenue,Monthly Revenue 2025-10,1164000.00,EGP,Product Sales,Sales,Enterprise Clients,,posted,paid,0.00,operating
+V12-0056,2025-10-15,expense,Marketing spend 2025-10,150000.00,EGP,Marketing,Marketing,,Digital Ads Co,posted,paid,0.00,operating
+V12-0057,2025-10-15,expense,Operations spend 2025-10,302000.00,EGP,Operations,Operations,,Core Logistics,posted,paid,0.00,operating
+V12-0058,2025-10-15,expense,IT spend 2025-10,59000.00,EGP,IT,IT,,CloudGrid,posted,paid,0.00,operating
+V12-0059,2025-10-15,expense,Admin spend 2025-10,50000.00,EGP,Admin,Admin,,Office Services,posted,paid,0.00,operating
+V12-0060,2025-10-15,expense,Salaries spend 2025-10,252000.00,EGP,Salaries,Salaries,,Payroll Services,posted,paid,0.00,operating
+V12-0061,2025-11-15,revenue,Monthly Revenue 2025-11,1170000.00,EGP,Product Sales,Sales,Enterprise Clients,,posted,paid,0.00,operating
+V12-0062,2025-11-15,expense,Marketing spend - Digital Ads Co,70000.00,EGP,Marketing,Marketing,,Digital Ads Co,posted,paid,0.00,operating
+V12-0063,2025-11-15,expense,Marketing spend - Events Agency,45000.00,EGP,Marketing,Marketing,,Events Agency,posted,paid,0.00,operating
+V12-0064,2025-11-15,expense,Marketing spend - Print & PR,38000.00,EGP,Marketing,Marketing,,Print & PR,posted,paid,0.00,operating
+V12-0065,2025-11-15,expense,Operations spend 2025-11,303000.00,EGP,Operations,Operations,,Core Logistics,posted,paid,0.00,operating
+V12-0066,2025-11-15,expense,IT spend 2025-11,59000.00,EGP,IT,IT,,CloudGrid,posted,paid,0.00,operating
+V12-0067,2025-11-15,expense,Admin spend 2025-11,50000.00,EGP,Admin,Admin,,Office Services,posted,paid,0.00,operating
+V12-0068,2025-11-15,expense,Salaries spend 2025-11,252000.00,EGP,Salaries,Salaries,,Payroll Services,posted,paid,0.00,operating
+V12-0069,2025-12-15,revenue,Monthly Revenue 2025-12,1205000.00,EGP,Product Sales,Sales,Enterprise Clients,,posted,paid,0.00,operating
+V12-0070,2025-12-15,expense,Marketing spend - Digital Ads Co,118000.00,EGP,Marketing,Marketing,,Digital Ads Co,posted,paid,0.00,operating
+V12-0071,2025-12-15,expense,Marketing spend - Events Agency,58000.00,EGP,Marketing,Marketing,,Events Agency,posted,paid,0.00,operating
+V12-0072,2025-12-15,expense,Marketing spend - Print & PR,38000.00,EGP,Marketing,Marketing,,Print & PR,posted,paid,0.00,operating
+V12-0073,2025-12-15,expense,Operations spend 2025-12,327000.00,EGP,Operations,Operations,,Core Logistics,posted,paid,0.00,operating
+V12-0074,2025-12-15,expense,IT spend 2025-12,65000.00,EGP,IT,IT,,CloudGrid,posted,paid,0.00,operating
+V12-0075,2025-12-15,expense,Admin spend 2025-12,49000.00,EGP,Admin,Admin,,Office Services,posted,paid,0.00,operating
+V12-0076,2025-12-15,expense,Salaries spend 2025-12,251000.00,EGP,Salaries,Salaries,,Payroll Services,posted,paid,0.00,operating

@@ -1,3 +1,5 @@
+> **SUPERSEDED** — المرجع الحالي: v1.3 + v1.4 + v1.5 (docs/RUNBOOK.md, docs/api.md). الملف ده تاريخي.
+
 # P4 — الواجهة (كل الشغل)
 **الفرع:** `feature/cfo-agent-frontend` | **اليوم:** الخميس 10 ديسمبر (الليلة: الأربعاء 22:00–23:30)
 **مهمتك:** صفحة `/cfo-agent` كاملة: السؤال، الخطوات، الأدلة، الـ Boardroom، الـ Chat، الموافقات، Scenario Lab، والتقرير. React 18 + TypeScript + Tailwind + Recharts.

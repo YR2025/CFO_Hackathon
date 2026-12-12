@@ -19,9 +19,17 @@ from typing import Any
 
 from app.services.cfo_agent.contracts import (
     AgentClaim,
+    Fact,
     Memo,
+    RenderedText,
     ToolCallRecord,
     VerifierEvent,
+)
+from app.services.cfo_agent.facts import (
+    BANNED_PHRASES,
+    find_banned_phrases,
+    render_fact_template,
+    verify_fact_template,
 )
 
 _ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬−", "0123456789.,-")
@@ -349,12 +357,16 @@ def verify_and_sanitize_claim(
     ignored_numbers: set[Decimal] | None = None,
 ) -> AgentClaim:
     """Verify an AgentClaim; if invalid, log VerifierEvent before replacing with deterministic template."""
+    banned = find_banned_phrases(claim.claim)
     ok, errors = verify_text_against_evidence(
         text=claim.claim,
         evidence_ids=claim.evidence_ids,
         evidence_map=evidence_map,
         ignored_numbers=ignored_numbers,
     )
+    if banned:
+        ok = False
+        errors = [*errors, "banned_phrase"]
     if ok:
         return claim.model_copy(update={"accepted": True})
 

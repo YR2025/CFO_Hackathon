@@ -13,6 +13,7 @@ from app.services.cfo_agent.contracts import (
     ToolCallRecord,
     ToolRegistryProtocol,
 )
+from app.services.cfo_agent.facts import build_rendered_from_plain_text, extract_facts_from_tool_call
 from app.services.cfo_agent.language import LanguageCode, normalize_language, resolve_default_language
 from app.services.cfo_agent.planner import compute_previous_period
 from app.services.cfo_agent.runtime import resolve_tool_registry
@@ -184,13 +185,13 @@ def build_insights(
         e_delta = _dec(exp_cmp.output_payload.get("delta"))
         if r_delta is not None and e_delta is not None:
             if lang == "ar":
-                title = f"علاقة الإيرادات بالمصروفات ({ccy})"
+                title = f"مقارنة نمو الإيرادات بنمو المصروفات ({ccy})"
                 detail = (
                     f"مقارنة {period.start_date}..{period.end_date} بالفترة السابقة ({ccy}): "
                     f"تغير الإيرادات {_fmt(r_delta)} مقابل تغير المصروفات {_fmt(e_delta)} {ccy}."
                 )
             else:
-                title = f"Revenue vs Expenses Trajectory ({ccy})"
+                title = f"Revenue vs Expenses Growth Comparison ({ccy})"
                 detail = (
                     f"Comparing {period.start_date}..{period.end_date} to the prior period ({ccy}): "
                     f"revenue changed by {_fmt(r_delta)} vs expenses by {_fmt(e_delta)} {ccy}."
@@ -211,4 +212,29 @@ def build_insights(
                     )
                 )
 
-    return insights[:3]
+    all_facts = []
+    for rec in evidence_map.values():
+        if rec.ok:
+            all_facts.extend(
+                extract_facts_from_tool_call(
+                    rec,
+                    start_index=len(all_facts) + 1,
+                    currency=ccy,
+                    period_start=period.start_date,
+                    period_end=period.end_date,
+                )
+            )
+    enriched = [
+        item.model_copy(
+            update={
+                "detail_rendered": build_rendered_from_plain_text(item.detail, all_facts),
+                "fact_keys": list(
+                    dict.fromkeys(
+                        sp.fact_key for sp in build_rendered_from_plain_text(item.detail, all_facts).spans
+                    )
+                ),
+            }
+        )
+        for item in insights[:3]
+    ]
+    return enriched

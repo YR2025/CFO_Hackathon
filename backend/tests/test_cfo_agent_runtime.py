@@ -80,7 +80,7 @@ class _ScriptedLocalAIService:
 def _assert_real_registry_used() -> None:
     reg = resolve_tool_registry()
     assert isinstance(reg, ToolRegistry)
-    assert len(reg.names) == 21
+    assert len(reg.names) == 23
 
 
 def test_scenario_a_executive_financial_overview_e2e(db_session: Session):
@@ -364,7 +364,7 @@ def test_scenario_g_boardroom_sequential_and_verifier_demo_mode(db_session: Sess
     # 1. With cfo_agent_demo_mode=False -> planted wrong number MUST be ignored
     monkeypatch.setattr(settings, "cfo_agent_demo_mode", False)
     res_safe = run_agent(db_session, ctx, req)
-    assert [a.role for a in res_safe.agents] == ["cfo", "growth", "risk", "operations"]
+    assert [a.role for a in res_safe.agents if a.round == 1] == ["cfo", "growth", "risk", "operations"]
     assert all(a.accepted is True for a in res_safe.agents)
     assert len(res_safe.verifier_events) == 0
     assert res_safe.memo is not None
@@ -374,7 +374,7 @@ def test_scenario_g_boardroom_sequential_and_verifier_demo_mode(db_session: Sess
     # 2. With cfo_agent_demo_mode=True -> planted wrong number (241,000 vs 214,000) MUST be caught & logged
     monkeypatch.setattr(settings, "cfo_agent_demo_mode", True)
     res_demo = run_agent(db_session, ctx, req)
-    assert [a.role for a in res_demo.agents] == ["cfo", "growth", "risk", "operations"]
+    assert [a.role for a in res_demo.agents if a.round == 1] == ["cfo", "growth", "risk", "operations"]
     assert len(res_demo.verifier_events) == 1
     ev = res_demo.verifier_events[0]
     assert ev.role == "growth"

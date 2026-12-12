@@ -360,7 +360,7 @@ def test_m1_api_vertical_slice_tools_and_runs(
     tools_res = client.get("/api/v1/cfo-agent/tools", headers=headers_a)
     assert tools_res.status_code == 200
     tools_data = tools_res.json()
-    assert len(tools_data) == 21
+    assert len(tools_data) == 23
     assert {t["name"] for t in tools_data} == TOOL_NAMES_SET
 
     # 2. Validation check on POST /runs
@@ -401,7 +401,7 @@ def test_m1_api_vertical_slice_tools_and_runs(
     assert detail["id"] == run_id
     assert detail["status"] == "completed"
     assert detail["contract_version"] == "1.1"
-    assert detail["formula_version"] == "1.1.0"
+    assert detail["formula_version"] == "1.3"
     assert len(detail["steps"]) >= 1
     assert any(s["status"] == "completed" for s in detail["steps"])
 

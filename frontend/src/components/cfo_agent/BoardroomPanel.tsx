@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Badge } from "../ui/Badge";
 import { EmptyState } from "../ui/States";
+import { EvidenceText } from "./EvidenceText";
 import type { AgentClaim, Memo, VerifierEvent } from "../../types/api";
 
 interface BoardroomPanelProps {
@@ -195,6 +196,68 @@ export const BoardroomPanel: React.FC<BoardroomPanelProps> = ({
                 </div>
               </div>
 
+              {memo.coefficient_scan && memo.coefficient_scan.length > 0 && (
+                <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-800">
+                      Revenue Coefficient Scan (ρ) / مسح معامل أثر الإيراد
+                    </span>
+                    {memo.breakeven_coefficient && (
+                      <Badge variant="info">
+                        Breakeven ρ = {memo.breakeven_coefficient}
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="mt-2 overflow-x-auto">
+                    <table className="w-full text-left text-xs tabular-nums">
+                      <thead>
+                        <tr className="border-b border-slate-100 text-[11px] text-slate-500">
+                          <th className="py-1 pr-3">ρ (Coefficient)</th>
+                          <th className="py-1 pr-3">Revenue Δ</th>
+                          <th className="py-1 pr-3">Profit Δ</th>
+                          <th className="py-1">Evidence</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {memo.coefficient_scan.map((pt, idx) => {
+                          const isBreakEven = memo.breakeven_coefficient === pt.rho;
+                          return (
+                            <tr
+                              key={`${pt.rho}-${idx}`}
+                              className={isBreakEven ? "bg-amber-50/70 font-semibold" : "border-b border-slate-50"}
+                            >
+                              <td className="py-1.5 pr-3 font-mono">
+                                {pt.rho}
+                                {pt.label && (
+                                  <span className="ml-1.5 font-sans text-[10px] text-slate-500">
+                                    ({pt.label})
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-1.5 pr-3">{pt.revenue_delta}</td>
+                              <td className="py-1.5 pr-3">{pt.profit_delta}</td>
+                              <td className="py-1.5">
+                                {pt.evidence_id && runId ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenEvidence(runId, pt.evidence_id)}
+                                    className="font-mono text-[11px] text-blue-700 hover:underline"
+                                  >
+                                    {pt.evidence_id}
+                                  </button>
+                                ) : (
+                                  <span className="font-mono text-[11px] text-slate-400">{pt.evidence_id || "—"}</span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
               {memo.evidence_ids.length > 0 && (
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
                   <span className="text-[11px] font-medium text-slate-500">Memo evidence:</span>
@@ -250,8 +313,18 @@ export const BoardroomPanel: React.FC<BoardroomPanelProps> = ({
                       </div>
                     </div>
 
+                    {agent.responds_to && (
+                      <div className="mt-1.5 inline-flex items-center gap-1 rounded bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                        <span>↳ Responding to {agent.responds_to.toUpperCase()}</span>
+                      </div>
+                    )}
+
                     <p className="mt-2.5 text-xs leading-relaxed text-slate-800" dir="auto">
-                      {agent.claim}
+                      <EvidenceText
+                        text={agent.claim}
+                        rendered={agent.claim_rendered}
+                        onOpenEvidence={runId ? (eid) => onOpenEvidence(runId, eid) : undefined}
+                      />
                     </p>
 
                     {agent.objection_to_me && (

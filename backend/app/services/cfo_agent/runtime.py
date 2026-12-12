@@ -39,6 +39,7 @@ from app.services.cfo_agent.contracts import (
     VerifierEvent,
 )
 from app.services.cfo_agent.mock_tools import MockToolRegistry
+from app.services.cfo_agent.facts import build_rendered_from_plain_text
 from app.services.cfo_agent.language import LanguageCode, detect_language
 from app.services.cfo_agent.planner import (
     build_phase_a_plan,
@@ -303,9 +304,11 @@ def run_agent(
             state_mgr.state.model_name = cfg.model_name
         else:
             state_mgr.state.execution_mode = "deterministic_fallback"
+            state_mgr.state.fallback_reason = "disabled"
             state_mgr.add_warning("Local AI is disabled; executed in deterministic_fallback mode.")
     except Exception as exc:
         state_mgr.state.execution_mode = "deterministic_fallback"
+        state_mgr.state.fallback_reason = "ollama_unavailable"
         state_mgr.add_warning(f"Local AI configuration check failed ({exc}); using deterministic_fallback.")
 
     if not use_local_ai and not request.allow_deterministic_fallback:
@@ -665,6 +668,15 @@ def run_agent(
                 return state_mgr.mark_cancelled()
             if state_mgr.is_timed_out() or not state_mgr.can_call_tool():
                 break
+            remaining_sec = settings.cfo_agent_run_timeout_seconds - (state_mgr.elapsed_ms() / 1000.0)
+            if remaining_sec < settings.cfo_agent_llm_call_timeout_seconds:
+                state_mgr.state.execution_mode = "deterministic_fallback"
+                state_mgr.state.fallback_reason = "time_budget"
+                use_local_ai = False
+                state_mgr.add_warning(
+                    "Remaining run time budget is below llm_call_timeout_seconds; completing deterministically."
+                )
+                break
 
             prompt = build_phase_b_user_prompt(
                 objective=request.objective,
@@ -677,6 +689,12 @@ def run_agent(
                 language=response_lang,
             )
             try:
+                if state_mgr.state.llm_call_count >= settings.cfo_agent_max_llm_calls:
+                    state_mgr.state.execution_mode = "deterministic_fallback"
+                    state_mgr.state.fallback_reason = "time_budget"
+                    use_local_ai = False
+                    break
+                state_mgr.state.llm_call_count += 1
                 envelope, _ms, model_name = invoke_local_llm_structured(
                     ai_service=local_ai,
                     db=db,
@@ -692,6 +710,15 @@ def run_agent(
                     state_mgr.fail_step(synth_step_idx, str(exc))
                     return state_mgr.mark_failed(str(exc))
                 state_mgr.state.execution_mode = "deterministic_fallback"
+                exc_low = str(exc).lower()
+                if "timeout" in exc_low or "timed out" in exc_low:
+                    state_mgr.state.fallback_reason = "timeout"
+                elif "busy" in exc_low:
+                    state_mgr.state.fallback_reason = "busy"
+                elif "invalid" in exc_low or "json" in exc_low or "schema" in exc_low:
+                    state_mgr.state.fallback_reason = "invalid_output"
+                else:
+                    state_mgr.state.fallback_reason = "ollama_unavailable"
                 use_local_ai = False
                 state_mgr.add_warning(f"Local AI unavailable/invalid in Phase B ({exc}); switched to deterministic_fallback.")
                 break
@@ -713,8 +740,32 @@ def run_agent(
                 phase_b_conclude = envelope
                 break
 
-    # Deterministic waterfall + evidence-backed findings & recommendations across ALL executed tools
+    # Deterministic waterfall + optional get_change_drivers drill-down (v1.2 AI-08)
     waterfall_items, _wf_eid = extract_waterfall_items(state_mgr.state.tool_calls)
+    top_neg_cat = _pick_top_expense_increase_category(cur_exp_res, prev_exp_res, wf_res)
+    if top_neg_cat and state_mgr.can_call_tool() and not state_mgr.is_cancelled():
+        _call_once(
+            2,
+            "get_change_drivers",
+            {
+                **period_args_base,
+                "metric": "expenses",
+                "category": top_neg_cat,
+                "group_by": "vendor",
+                "top_n": 5,
+            },
+        )
+    if effective_decision is not None and state_mgr.can_call_tool() and not state_mgr.is_cancelled():
+        _call_once(
+            2,
+            "estimate_marketing_response",
+            {
+                "category": effective_decision.category,
+                "months_back": 12,
+                "end_date": str(cur_period.end_date),
+                "currency": request.currency,
+            },
+        )
     state_mgr.state.waterfall = waterfall_items
     findings, recommendations, exec_summary = synthesize_findings_and_recommendations(
         currency=request.currency,
@@ -799,10 +850,45 @@ def run_agent(
                 )
                 existing_rec_keys.add(rec_key)
 
+    # Attach RenderedText spans & fact_keys to findings and recommendations (v1.2 FE-02)
+    findings = [
+        f.model_copy(
+            update={
+                "detail_rendered": build_rendered_from_plain_text(f.detail, state_mgr.state.facts),
+                "fact_keys": list(
+                    dict.fromkeys(
+                        sp.fact_key
+                        for sp in build_rendered_from_plain_text(f.detail, state_mgr.state.facts).spans
+                    )
+                ),
+            }
+        )
+        for f in findings
+    ]
+    recommendations = [
+        r.model_copy(
+            update={
+                "rationale_rendered": build_rendered_from_plain_text(r.rationale, state_mgr.state.facts),
+                "fact_keys": list(
+                    dict.fromkeys(
+                        sp.fact_key
+                        for sp in build_rendered_from_plain_text(r.rationale, state_mgr.state.facts).spans
+                    )
+                ),
+            }
+        )
+        for r in recommendations
+    ]
+
     state_mgr.state.findings = findings
     state_mgr.state.recommendations = recommendations
     state_mgr.state.executive_summary = exec_summary
     state_mgr.complete_step(synth_step_idx, f"Synthesized {len(findings)} finding(s) and {len(recommendations)} recommendation(s).")
+
+    # Benchmark single_agent mode (AI-08): skip Boardroom & return directly
+    if request.mode == "single_agent":
+        state_mgr.state.insights = findings[:3]
+        return state_mgr.mark_completed()
 
     # ------------------------------------------------------------------
     # STEP FINAL — Sequential Multi-Agent Boardroom + Pure-Code Verifier
@@ -826,7 +912,7 @@ def run_agent(
         use_local_ai=use_local_ai,
         decision=effective_decision,
         ignored_prompt_numbers=ignored_prompt_numbers,
-        enable_round_2=False,  # Round 1 mandatory; Round 2 kept optional for 8 GB latency safety
+        enable_round_2=(settings.cfo_agent_boardroom_llm_rounds >= 2),
         language=response_lang,
     )
     state_mgr.state.agents = claims

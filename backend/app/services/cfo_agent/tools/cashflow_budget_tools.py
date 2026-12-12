@@ -66,6 +66,7 @@ def get_cash_flow_analysis_tool(
 
     data = {
         "has_data": cf.has_data,
+        "available": cf.has_data,
         "currency": cf.currency,
         "opening_balance": cf.opening_balance,
         "cash_inflows": cf.cash_inflows,

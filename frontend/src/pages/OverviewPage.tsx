@@ -129,7 +129,7 @@ export const OverviewPage: React.FC = () => {
                   currency={data.currency}
                   periodLabel={periodSub}
                   formulaTooltip={defMap.get("total_revenue")}
-                  onClick={() => navigate(`/transactions?type=revenue&currency=${data.currency}`)}
+                  onClick={() => navigate(`/transactions?type=revenue&status=posted&currency=${data.currency}`)}
                 />
                 <KpiCard
                   title="Total Expenses"
@@ -138,7 +138,7 @@ export const OverviewPage: React.FC = () => {
                   currency={data.currency}
                   periodLabel={periodSub}
                   formulaTooltip={defMap.get("total_expenses")}
-                  onClick={() => navigate(`/transactions?type=expense&currency=${data.currency}`)}
+                  onClick={() => navigate(`/transactions?type=expense&status=posted&currency=${data.currency}`)}
                 />
                 <KpiCard
                   title="Operating Profit"
@@ -148,7 +148,7 @@ export const OverviewPage: React.FC = () => {
                   tone={toNumber(data.operating_profit) >= 0 ? "positive" : "negative"}
                   formulaTooltip={defMap.get("operating_profit")}
                   onClick={() =>
-                    navigate(`/transactions?operating_classification=operating&currency=${data.currency}`)
+                    navigate(`/transactions?operating_classification=operating&status=posted&currency=${data.currency}`)
                   }
                 />
                 <KpiCard
@@ -158,7 +158,7 @@ export const OverviewPage: React.FC = () => {
                   currency={data.currency}
                   tone={toNumber(data.net_profit) >= 0 ? "positive" : "negative"}
                   formulaTooltip={defMap.get("net_profit")}
-                  onClick={() => navigate(`/transactions?currency=${data.currency}`)}
+                  onClick={() => navigate(`/transactions?status=posted&currency=${data.currency}`)}
                 />
                 <KpiCard
                   title="Net Profit Margin"
@@ -191,7 +191,7 @@ export const OverviewPage: React.FC = () => {
                   currency={data.currency}
                   formulaTooltip={defMap.get("accounts_receivable")}
                   onClick={() =>
-                    navigate(`/transactions?type=revenue&payment_status=unpaid,partially_paid&currency=${data.currency}`)
+                    navigate(`/transactions?type=revenue&status=posted&payment_status=unpaid,partially_paid&currency=${data.currency}`)
                   }
                 />
                 <KpiCard
@@ -201,7 +201,7 @@ export const OverviewPage: React.FC = () => {
                   currency={data.currency}
                   formulaTooltip={defMap.get("accounts_payable")}
                   onClick={() =>
-                    navigate(`/transactions?type=expense&payment_status=unpaid,partially_paid&currency=${data.currency}`)
+                    navigate(`/transactions?type=expense&status=posted&payment_status=unpaid,partially_paid&currency=${data.currency}`)
                   }
                 />
               </div>

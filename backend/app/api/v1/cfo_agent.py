@@ -60,8 +60,10 @@ from app.services.cfo_agent.contracts import (
     FORMULA_VERSION,
     SCENARIO_TOOL_ALIASES,
     AgentClaim,
+    Assumption,
     CFOAgentRunCreateRequest,
     ChatResponse,
+    Fact,
     Finding,
     Memo,
     PeriodWindow,
@@ -78,6 +80,9 @@ from app.services.data_management import get_running_jobs_for_company
 logger = logging.getLogger("smartledger.cfo_agent.api")
 
 router = APIRouter(prefix="/cfo-agent", tags=["CFO Agent"])
+
+# In-memory per-user chat concurrency guard (v1.2 BE-13 / SEC-12)
+_ACTIVE_CHAT_USERS: set[uuid.UUID] = set()
 
 # Session factory hook (overridable cleanly in isolated tests while defaulting to fresh SessionLocal)
 _background_session_factory: Callable[[], Session] = SessionLocal
@@ -338,22 +343,33 @@ def _serialize_run_detail(run: CFOAgentRun) -> CFOAgentRunDetail:
 
     approvals = [_serialize_approval(a) for a in run.approvals]
 
+    raw_agents_by_key: dict[tuple[str, int], dict[str, Any]] = {}
+    for ra in raw_result.get("agents") or []:
+        if isinstance(ra, dict) and ra.get("role"):
+            raw_agents_by_key[(str(ra["role"]), int(ra.get("round") or 1))] = ra
+
     if run.agent_messages:
-        agents = [
-            AgentClaim(
-                role=m.role,  # type: ignore[arg-type]
-                decision=m.decision,
-                round=m.round_no,
-                stance=m.stance,  # type: ignore[arg-type]
-                claim=m.claim,
-                confidence=float(m.confidence),
-                objection_to_me=m.objection_to_me,
-                evidence_ids=list(m.evidence_ids or []),
-                accepted=m.accepted,
+        agents = []
+        for m in run.agent_messages:
+            if m.role not in ("cfo", "growth", "risk", "operations") or m.decision == "verifier_audit":
+                continue
+            extra = raw_agents_by_key.get((m.role, m.round_no), {})
+            agents.append(
+                AgentClaim(
+                    role=m.role,  # type: ignore[arg-type]
+                    decision=m.decision,
+                    round=m.round_no,
+                    stance=m.stance,  # type: ignore[arg-type]
+                    claim=m.claim,
+                    claim_rendered=extra.get("claim_rendered"),
+                    fact_keys=list(extra.get("fact_keys") or []),
+                    responds_to=extra.get("responds_to"),
+                    confidence=float(m.confidence),
+                    objection_to_me=m.objection_to_me,
+                    evidence_ids=list(m.evidence_ids or []),
+                    accepted=m.accepted,
+                )
             )
-            for m in run.agent_messages
-            if m.role in ("cfo", "growth", "risk", "operations") and m.decision != "verifier_audit"
-        ]
     else:
         agents = [AgentClaim.model_validate(a) for a in (raw_result.get("agents") or [])]
 
@@ -371,6 +387,8 @@ def _serialize_run_detail(run: CFOAgentRun) -> CFOAgentRunDetail:
         ]
 
     waterfall = [WaterfallItem.model_validate(w) for w in (raw_result.get("waterfall") or [])]
+    facts = [Fact.model_validate(f) for f in (raw_result.get("facts") or [])]
+    assumptions = [Assumption.model_validate(a) for a in (raw_result.get("assumptions") or [])]
     memo_raw = raw_result.get("memo")
     memo = Memo.model_validate(memo_raw) if isinstance(memo_raw, dict) else None
     insights = [Finding.model_validate(i) for i in (raw_result.get("insights") or [])]
@@ -380,10 +398,13 @@ def _serialize_run_detail(run: CFOAgentRun) -> CFOAgentRunDetail:
         **_serialize_run_summary(run).model_dump(),
         contract_version=str(raw_result.get("contract_version") or CONTRACT_VERSION),
         formula_version=str(raw_result.get("formula_version") or FORMULA_VERSION),
+        fallback_reason=raw_result.get("fallback_reason"),
         period=period,
         previous_period=previous_period,
         steps=steps,
         tool_calls=tool_calls,
+        facts=facts,
+        assumptions=assumptions,
         waterfall=waterfall,
         findings=findings,
         recommendations=recommendations,
@@ -651,23 +672,33 @@ def post_cfo_chat(
     db: Session = Depends(get_db),
 ):
     """Answer a Financial Chat question via P1 `answer_chat` and persist the turn."""
-    period = PeriodWindow(start_date=payload.start_date, end_date=payload.end_date)
-    chat_response = answer_chat(
-        db,
-        ctx,
-        payload.question,
-        period,
-        currency=payload.currency,
-    )
-    repo.create_chat_message(
-        db,
-        ctx,
-        question=payload.question,
-        period=period,
-        currency=payload.currency,
-        response=chat_response,
-    )
-    return chat_response
+    if ctx.user.id in _ACTIVE_CHAT_USERS:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="لديك طلب محادثة قيد التنفيذ بالفعل، يرجى الانتظار حتى ينتهي.",
+        )
+    _ACTIVE_CHAT_USERS.add(ctx.user.id)
+    try:
+        period = PeriodWindow(start_date=payload.start_date, end_date=payload.end_date)
+        chat_response = answer_chat(
+            db,
+            ctx,
+            payload.question,
+            period,
+            currency=payload.currency,
+            agent=payload.agent,
+        )
+        repo.create_chat_message(
+            db,
+            ctx,
+            question=payload.question,
+            period=period,
+            currency=payload.currency,
+            response=chat_response,
+        )
+        return chat_response
+    finally:
+        _ACTIVE_CHAT_USERS.discard(ctx.user.id)
 
 
 @router.get("/chat/history", response_model=CFOAgentChatHistoryResponse)

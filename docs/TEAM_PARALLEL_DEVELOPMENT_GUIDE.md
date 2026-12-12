@@ -1,3 +1,5 @@
+> **SUPERSEDED** — المرجع الحالي: v1.3 + v1.4 + v1.5 (docs/RUNBOOK.md, docs/api.md). الملف ده تاريخي.
+
 # SmartLedger — Autonomous CFO Agent: Team Parallel Development Guide
 
 > **Version:** `2.0` *(One-Day Hackathon Execution Edition — Replaces v1.0 10-Day Plan)*  

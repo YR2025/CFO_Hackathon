@@ -64,13 +64,13 @@ def _oracle_month_totals(month_prefix: str) -> dict[str, Decimal]:
 
 def test_contract_parity_and_real_registry_discovery():
     assert CONTRACT_VERSION == "1.1"
-    assert FORMULA_VERSION == "1.1.0"
-    assert len(TOOL_NAMES) == 21
+    assert FORMULA_VERSION == "1.3"
+    assert len(TOOL_NAMES) == 23
 
     reg = get_tool_registry()
     assert isinstance(reg, ToolRegistry)
     assert isinstance(reg, ToolRegistryProtocol)
-    assert len(reg.names) == 21
+    assert len(reg.names) == 23
     assert set(reg.names) == TOOL_NAMES_SET
 
     # P1 runtime auto-discovery must resolve P2's real ToolRegistry (never MockToolRegistry)
@@ -79,7 +79,7 @@ def test_contract_parity_and_real_registry_discovery():
     assert type(resolved).__name__ == "ToolRegistry"
 
     listed = reg.list()
-    assert len(listed) == 21
+    assert len(listed) == 23
     assert [item["name"] for item in listed] == list(TOOL_NAMES)
     for item in listed:
         schema = item["parameters"]
