@@ -315,6 +315,13 @@ const EN_TO_AR: Record<string, string> = {
   "Ask a financial question in English or Arabic...": "اسأل سؤالاً مالياً بالعربية أو الإنجليزية...",
   "Send": "إرسال",
   "Pending Approvals": "الاعتمادات المعلقة",
+  "Deterministic Mode:": "الوضع الحتمي:",
+  "Executed using verified financial calculation tools without local LLM phrasing":
+    "تم التنفيذ باستخدام أدوات الحساب المالي الموثقة بدون صياغة النموذج المحلي",
+  "Executive Summary": "الملخص التنفيذي",
+  "Elapsed:": "المدة:",
+  "Zero spend variance across monthly differences; OLS slope cannot be computed.":
+    "لا يوجد تباين في الإنفاق عبر الفروقات الشهرية؛ لا يمكن حساب ميل الانحدار الخطي.",
   "Requires Admin Approval": "يتطلب موافقة المسؤول",
   "Confirm approval decision": "تأكيد قرار الاعتماد",
   "Execution Result (Non-Ledger Safe Action)": "نتيجة التنفيذ (إجراء آمن خارج الدفاتر)",
@@ -466,6 +473,39 @@ function translateStringToAr(raw: string): string | null {
   }
   if ((m = trimmed.match(/^Preserved Governance Audit Trail \((\d+)\)$/))) {
     return `سجل تدقيق الحوكمة المحفوظ (${m[1]})`;
+  }
+  if ((m = trimmed.match(/^Run Warnings \((\d+)\)$/))) {
+    return `تنبيهات التشغيل (${m[1]})`;
+  }
+  if (/Local AI unavailable\/invalid|AgentActionEnvelope/i.test(trimmed)) {
+    return "تم التحويل تلقائياً إلى الوضع الحتمي الموثق (مخرجات النموذج المحلي لم تطابق الصيغة المطلوبة).";
+  }
+  if (/Correlational OLS estimate only/i.test(trimmed)) {
+    return "تقدير ارتباطي إحصائي فقط وليس سببياً؛ قد تتأثر الإيرادات بالموسمية أو عوامل أخرى.";
+  }
+  if (/Unreliable estimate/i.test(trimmed)) {
+    return "تقدير إحصائي أولي: عدد نقاط البيانات المتاحة أقل من الحد المطلوب إحصائياً للثقة الكاملة.";
+  }
+  if (/Zero spend variance across monthly differences/i.test(trimmed)) {
+    return "لا يوجد تباين في الإنفاق عبر الفروقات الشهرية؛ لا يمكن حساب ميل الانحدار.";
+  }
+  if (/Percentage change for ['"]?(\w+)['"]? is null/i.test(trimmed)) {
+    return "نسبة التغير غير متاحة لأن قيمة الفترة الأساسية تساوي 0.00.";
+  }
+  if ((m = trimmed.match(/Additional posted transactions exist in ([A-Z]{3})\..*displays only ([A-Z]{3}) figures\.?/i))) {
+    return `توجد معاملات مرحّلة أخرى بعملة ${m[1]}. يعزل النظام العملات بدقة ويعرض أرقام ${m[2]} فقط.`;
+  }
+  if (trimmed.includes(";") && trimmed.length > 25) {
+    const parts = trimmed.split(";").map((p) => {
+      const part = p.trim();
+      return translateStringToAr(part) || part;
+    });
+    return parts.join(" — ");
+  }
+  if (trimmed.startsWith("— ") || trimmed.startsWith("- ")) {
+    const inner = trimmed.slice(2).trim();
+    const tInner = translateStringToAr(inner);
+    if (tInner) return ` — ${tInner}`;
   }
 
   return null;
