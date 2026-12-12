@@ -163,7 +163,7 @@ export const DataManagementPanel: React.FC<DataManagementPanelProps> = ({ onData
             type="button"
             disabled={busy}
             onClick={handleManualBackup}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-3.5 py-2 font-semibold text-white shadow-sm hover:bg-navy-800 disabled:opacity-60"
           >
             <Archive className="h-3.5 w-3.5" />
             Create Local Backup Now
@@ -185,19 +185,30 @@ export const DataManagementPanel: React.FC<DataManagementPanelProps> = ({ onData
         )}
 
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {Object.entries(summary.financial_counts).map(([k, v]) => (
-            <div key={k} className="rounded-lg border border-slate-100 bg-slate-50 p-3">
-              <div className="text-[11px] uppercase tracking-wide text-slate-500">{k.replace(/_/g, " ")}</div>
-              <div className="mt-1 font-mono text-base font-bold text-slate-900">{v}</div>
-            </div>
-          ))}
+          {Object.entries(summary.financial_counts).map(([k, v], idx) => {
+            const cardThemes = [
+              "border-blue-200 border-s-4 border-s-blue-600 bg-blue-50/70 text-blue-950",
+              "border-emerald-200 border-s-4 border-s-emerald-600 bg-emerald-50/70 text-emerald-950",
+              "border-violet-200 border-s-4 border-s-violet-600 bg-violet-50/70 text-violet-950",
+              "border-amber-200 border-s-4 border-s-amber-600 bg-amber-50/70 text-amber-950",
+            ];
+            const theme = cardThemes[idx % cardThemes.length];
+            return (
+              <div key={k} className={`rounded-xl border p-3.5 shadow-sm ${theme}`}>
+                <div className="text-[11px] font-semibold uppercase tracking-wide opacity-80">
+                  {k.replace(/_/g, " ")}
+                </div>
+                <div className="mt-1 font-mono text-xl font-bold">{v}</div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
       {/* Three Separate Operations */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* A. Clear Financial Data */}
-        <form onSubmit={handleClearFinancial} className="flex flex-col justify-between rounded-xl border border-amber-200 bg-white p-5 shadow-sm">
+        <form onSubmit={handleClearFinancial} className="flex flex-col justify-between rounded-xl border border-amber-200 border-t-4 border-t-amber-500 bg-gradient-to-b from-amber-50/40 to-white p-5 shadow-sm">
           <div>
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-slate-900">A. Clear Financial Data</h3>
@@ -237,7 +248,7 @@ export const DataManagementPanel: React.FC<DataManagementPanelProps> = ({ onData
           <button
             type="submit"
             disabled={busy || blockedByActiveJobs || !clearAck || clearPhrase.trim() !== summary.clear_financial_confirmation_phrase}
-            className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-4 py-2 font-semibold text-white hover:bg-amber-700 disabled:opacity-40"
+            className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-4 py-2.5 font-semibold text-white shadow-sm hover:bg-amber-700 disabled:bg-amber-500/75 disabled:cursor-not-allowed"
           >
             <Trash2 className="h-3.5 w-3.5" />
             Clear Financial Data
@@ -245,7 +256,7 @@ export const DataManagementPanel: React.FC<DataManagementPanelProps> = ({ onData
         </form>
 
         {/* B. Reset Demo Data */}
-        <form onSubmit={handleResetDemo} className="flex flex-col justify-between rounded-xl border border-blue-200 bg-white p-5 shadow-sm">
+        <form onSubmit={handleResetDemo} className="flex flex-col justify-between rounded-xl border border-blue-200 border-t-4 border-t-blue-600 bg-gradient-to-b from-blue-50/40 to-white p-5 shadow-sm">
           <div>
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-slate-900">B. Reset Demo Data</h3>
@@ -287,7 +298,7 @@ export const DataManagementPanel: React.FC<DataManagementPanelProps> = ({ onData
           <button
             type="submit"
             disabled={busy || blockedByActiveJobs || !summary.is_demo || !demoAck || demoPhrase.trim() !== summary.reset_demo_confirmation_phrase}
-            className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700 disabled:opacity-40"
+            className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2.5 font-semibold text-white shadow-sm hover:bg-blue-700 disabled:bg-blue-500/75 disabled:cursor-not-allowed"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Reset Demo Dataset
@@ -295,7 +306,7 @@ export const DataManagementPanel: React.FC<DataManagementPanelProps> = ({ onData
         </form>
 
         {/* C. Full Workspace Reset */}
-        <form onSubmit={handleFullReset} className="flex flex-col justify-between rounded-xl border border-rose-300 bg-white p-5 shadow-sm">
+        <form onSubmit={handleFullReset} className="flex flex-col justify-between rounded-xl border border-rose-300 border-t-4 border-t-rose-600 bg-gradient-to-b from-rose-50/40 to-white p-5 shadow-sm">
           <div>
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-rose-900">C. Full Workspace Reset</h3>
@@ -351,7 +362,7 @@ export const DataManagementPanel: React.FC<DataManagementPanelProps> = ({ onData
               resetPhrase.trim() !== summary.full_reset_confirmation_phrase ||
               !resetPassword
             }
-            className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 font-semibold text-white hover:bg-rose-700 disabled:opacity-40"
+            className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2.5 font-semibold text-white shadow-sm hover:bg-rose-700 disabled:bg-rose-500/75 disabled:cursor-not-allowed"
           >
             <ShieldAlert className="h-3.5 w-3.5" />
             Execute Full Workspace Reset

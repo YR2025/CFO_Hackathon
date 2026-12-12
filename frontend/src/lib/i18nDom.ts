@@ -268,6 +268,23 @@ const EN_TO_AR: Record<string, string> = {
   "A. Clear Financial Data": "أ. مسح البيانات المالية",
   "B. Reset Demo Data": "ب. إعادة تعيين بيانات التجربة",
   "C. Full Workspace Reset": "ج. إعادة ضبط مساحة العمل بالكامل",
+  "Clear Financial Data": "مسح البيانات المالية",
+  "Reset Demo Dataset": "إعادة تعيين بيانات التجربة",
+  "Execute Full Workspace Reset": "تنفيذ إعادة ضبط مساحة العمل",
+  "Create Local Backup Now": "إنشاء نسخة احتياطية محلية الآن",
+  "DEMO WORKSPACE": "مساحة تجريبية",
+  "LIVE WORKSPACE": "مساحة فعلية",
+  "budget lines": "بنود الميزانية",
+  "budgets": "الميزانيات",
+  "cash flow entries": "قيود التدفق النقدي",
+  "transactions": "المعاملات",
+  "Ledger Only": "الدفاتر فقط",
+  "Demo Only": "للتجربة فقط",
+  "Re-Auth Required": "يتطلب إعادة المصادقة",
+  "Re-enter Account Password": "أعد إدخال كلمة مرور الحساب",
+  "Current password for re-authentication": "كلمة المرور الحالية لإعادة التحقق",
+  "Every destructive operation operates strictly on this tenant, executes atomically, writes an immutable audit log, and archives a redacted local JSON backup first.":
+    "كل عملية حذف تعمل حصرياً على هذه الشركة، وتُنفذ بشكل ذري مع كتابة سجل تدقيق غير قابل للتعديل وأرشفة نسخة احتياطية محلية أولاً.",
   "No budgets configured for this company.": "لا توجد ميزانيات معدة لهذه الشركة.",
   "No local backups created yet for this company.": "لا توجد نسخ احتياطية محلية لهذه الشركة بعد.",
   "No destructive or configuration audit events recorded yet.": "لا توجد أحداث تدقيق مسجلة بعد.",
@@ -440,6 +457,15 @@ function translateStringToAr(raw: string): string | null {
   }
   if ((m = trimmed.match(/^Net Non-Op:\s*(.+)$/))) {
     return `صافي غير التشغيلي: ${m[1]}`;
+  }
+  if ((m = trimmed.match(/^Active Workspace:\s*(.+)$/))) {
+    return `مساحة العمل النشطة: ${m[1]}`;
+  }
+  if ((m = trimmed.match(/^Recent Local Backups \((\d+)\)$/))) {
+    return `النسخ الاحتياطية المحلية (${m[1]})`;
+  }
+  if ((m = trimmed.match(/^Preserved Governance Audit Trail \((\d+)\)$/))) {
+    return `سجل تدقيق الحوكمة المحفوظ (${m[1]})`;
   }
 
   return null;
