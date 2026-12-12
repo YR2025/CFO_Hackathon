@@ -122,3 +122,23 @@ app.include_router(data_management.router, prefix=prefix)
 app.include_router(local_ai.router, prefix=prefix)
 app.include_router(reports.router, prefix=prefix)
 app.include_router(cfo_agent.router, prefix=prefix)
+
+# Serve built frontend SPA when available (enables single-port public tunnel or unified deployment)
+from pathlib import Path as _Path
+from fastapi import HTTPException as _HTTPException
+from fastapi.responses import FileResponse as _FileResponse
+from fastapi.staticfiles import StaticFiles as _StaticFiles
+
+_FRONTEND_DIST = _Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if (_FRONTEND_DIST / "index.html").is_file():
+    if (_FRONTEND_DIST / "assets").is_dir():
+        app.mount("/assets", _StaticFiles(directory=str(_FRONTEND_DIST / "assets")), name="frontend-assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def _serve_spa(full_path: str):
+        if full_path.startswith("api/") or full_path in {"health", "docs", "openapi.json", "redoc"}:
+            raise _HTTPException(status_code=404, detail="Not found")
+        candidate = (_FRONTEND_DIST / full_path).resolve()
+        if full_path and candidate.is_file() and _FRONTEND_DIST.resolve() in candidate.parents:
+            return _FileResponse(str(candidate))
+        return _FileResponse(str(_FRONTEND_DIST / "index.html"))
