@@ -7,10 +7,15 @@ import {
   validateCustomDateRange,
   type DateRange,
 } from "../lib/dateRange";
+import {
+  loadPersistedLanguage,
+  savePersistedLanguage,
+  type AppLanguage,
+} from "../lib/i18n";
 import type { Company, ImportJob } from "../types/api";
 import { useAuth } from "./AuthContext";
 
-export type { DateRange };
+export type { AppLanguage, DateRange };
 
 interface AppContextValue {
   companies: Company[];
@@ -18,6 +23,10 @@ interface AppContextValue {
   companiesLoading: boolean;
   selectCompany: (companyId: string) => void;
   refreshCompanies: () => Promise<void>;
+
+  language: AppLanguage;
+  setLanguage: (lang: AppLanguage) => void;
+  toggleLanguage: () => void;
 
   dateRange: DateRange;
   setDateRange: (range: DateRange) => void;
@@ -67,6 +76,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   }, []);
   const [currency, setCurrency] = useState<string>("EGP");
+  const [language, setLanguageState] = useState<AppLanguage>(() => loadPersistedLanguage());
+
+  const setLanguage = useCallback((next: AppLanguage) => {
+    setLanguageState(next);
+    savePersistedLanguage(next);
+  }, []);
+
+  const toggleLanguage = useCallback(() => {
+    setLanguageState((prev) => {
+      const next: AppLanguage = prev === "ar" ? "en" : "ar";
+      savePersistedLanguage(next);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
+      document.documentElement.lang = language;
+    }
+  }, [language]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notifications, setNotifications] = useState<ImportJob[]>([]);
@@ -143,6 +173,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         companiesLoading,
         selectCompany,
         refreshCompanies,
+        language,
+        setLanguage,
+        toggleLanguage,
         dateRange,
         setDateRange,
         currency,

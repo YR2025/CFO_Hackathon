@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { useApp } from "../../context/AppContext";
+import { NAV_AR_LABELS, tr } from "../../lib/i18n";
 
 const NAV_ITEMS = [
   { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
@@ -32,30 +33,33 @@ const NAV_ITEMS = [
 ];
 
 export const Sidebar: React.FC = () => {
-  const { sidebarCollapsed, setSidebarCollapsed, mobileNavOpen, setMobileNavOpen, activeCompany } =
+  const { sidebarCollapsed, setSidebarCollapsed, mobileNavOpen, setMobileNavOpen, activeCompany, language } =
     useApp();
 
   const renderLinks = (collapsed: boolean) => (
     <nav className="flex-1 space-y-1 px-2.5 py-4" aria-label="Main navigation">
-      {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
-        <NavLink
-          key={to}
-          to={to}
-          end={end}
-          onClick={() => setMobileNavOpen(false)}
-          title={collapsed ? label : undefined}
-          className={({ isActive }) =>
-            `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-              isActive
-                ? "bg-blue-600 text-white shadow-sm"
-                : "text-slate-300 hover:bg-slate-800/80 hover:text-white"
-            } ${collapsed ? "justify-center px-2" : ""}`
-          }
-        >
-          <Icon className="h-4.5 w-4.5 shrink-0" />
-          {!collapsed && <span className="truncate">{label}</span>}
-        </NavLink>
-      ))}
+      {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => {
+        const displayLabel = language === "ar" ? NAV_AR_LABELS[to] || label : label;
+        return (
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            onClick={() => setMobileNavOpen(false)}
+            title={collapsed ? displayLabel : undefined}
+            className={({ isActive }) =>
+              `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                isActive
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "text-slate-300 hover:bg-slate-800/80 hover:text-white"
+              } ${collapsed ? "justify-center px-2" : ""}`
+            }
+          >
+            <Icon className="h-4.5 w-4.5 shrink-0" />
+            {!collapsed && <span className="truncate">{displayLabel}</span>}
+          </NavLink>
+        );
+      })}
     </nav>
   );
 
@@ -76,7 +80,7 @@ export const Sidebar: React.FC = () => {
               <div className="truncate">
                 <div className="text-sm font-bold tracking-tight text-white">SmartLedger</div>
                 <div className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
-                  Financial Intelligence
+                  {tr(language, "Financial Intelligence", "الذكاء المالي")}
                 </div>
               </div>
             )}
@@ -100,7 +104,8 @@ export const Sidebar: React.FC = () => {
               <div className="min-w-0 flex-1">
                 <div className="truncate text-xs font-semibold text-white">{activeCompany.name}</div>
                 <div className="text-[11px] text-slate-400">
-                  Base: {activeCompany.base_currency} · {activeCompany.is_demo ? "Demo Mode" : "Live Tenant"}
+                  {tr(language, "Base:", "العملة:")} {activeCompany.base_currency} ·{" "}
+                  {activeCompany.is_demo ? tr(language, "Demo Mode", "وضع التجربة") : tr(language, "Live Tenant", "شركة فعلية")}
                 </div>
               </div>
             </div>

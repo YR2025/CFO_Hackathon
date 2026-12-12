@@ -9,10 +9,11 @@ import { EmptyState, ErrorState, LoadingSkeleton } from "../components/ui/States
 import { useApp } from "../context/AppContext";
 import { api, ApiError } from "../lib/api";
 import { formatCurrency, formatDate, formatDateTime, formatPercent, formatSignedCurrency, toNumber } from "../lib/format";
+import { tr } from "../lib/i18n";
 import type { OverviewResponse } from "../types/api";
 
 export const OverviewPage: React.FC = () => {
-  const { activeCompany, dateRange, currency, setCurrency, dataVersion } = useApp();
+  const { activeCompany, dateRange, currency, setCurrency, dataVersion, language } = useApp();
   const navigate = useNavigate();
 
   const [data, setData] = useState<OverviewResponse | null>(null);
@@ -42,13 +43,17 @@ export const OverviewPage: React.FC = () => {
   }, [loadData, dataVersion]);
 
   const defMap = new Map((data?.kpi_definitions || []).map((d) => [d.key, `${d.formula} — ${d.notes}`]));
-  const periodSub = `${dateRange.startDate} to ${dateRange.endDate}`;
+  const periodSub = `${dateRange.startDate} ${tr(language, "to", "إلى")} ${dateRange.endDate}`;
 
   return (
     <div>
       <PageHeader
-        title="Executive Overview"
-        subtitle="Deterministic financial performance, liquidity position, and data freshness."
+        title={tr(language, "Executive Overview", "نظرة تنفيذية عامة")}
+        subtitle={tr(
+          language,
+          "Deterministic financial performance, liquidity position, and data freshness.",
+          "الأداء المالي الحتمي، وموقف السيولة، وحداثة البيانات."
+        )}
         actions={
           <>
             <button
@@ -57,7 +62,7 @@ export const OverviewPage: React.FC = () => {
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               <Upload className="h-3.5 w-3.5" />
-              Import Data
+              {tr(language, "Import Data", "استيراد البيانات")}
             </button>
             <button
               type="button"
@@ -65,7 +70,7 @@ export const OverviewPage: React.FC = () => {
               className="inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-navy-800"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
-              Export Reports
+              {tr(language, "Export Reports", "تصدير التقارير")}
             </button>
           </>
         }
@@ -123,27 +128,27 @@ export const OverviewPage: React.FC = () => {
               {/* 8 Clickable KPI Cards */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <KpiCard
-                  title="Total Revenue"
+                  title={tr(language, "Total Revenue", "إجمالي الإيرادات")}
                   value={formatCurrency(data.total_revenue, data.currency)}
-                  subtitle={`Operating: ${formatCurrency(data.operating_revenue, data.currency)}`}
+                  subtitle={`${tr(language, "Operating:", "التشغيلي:")} ${formatCurrency(data.operating_revenue, data.currency)}`}
                   currency={data.currency}
                   periodLabel={periodSub}
                   formulaTooltip={defMap.get("total_revenue")}
                   onClick={() => navigate(`/transactions?type=revenue&status=posted&currency=${data.currency}`)}
                 />
                 <KpiCard
-                  title="Total Expenses"
+                  title={tr(language, "Total Expenses", "إجمالي المصروفات")}
                   value={formatCurrency(data.total_expenses, data.currency)}
-                  subtitle={`Operating: ${formatCurrency(data.operating_expenses, data.currency)}`}
+                  subtitle={`${tr(language, "Operating:", "التشغيلي:")} ${formatCurrency(data.operating_expenses, data.currency)}`}
                   currency={data.currency}
                   periodLabel={periodSub}
                   formulaTooltip={defMap.get("total_expenses")}
                   onClick={() => navigate(`/transactions?type=expense&status=posted&currency=${data.currency}`)}
                 />
                 <KpiCard
-                  title="Operating Profit"
+                  title={tr(language, "Operating Profit", "الربح التشغيلي")}
                   value={formatCurrency(data.operating_profit, data.currency)}
-                  subtitle={`Op Margin: ${formatPercent(data.operating_margin_pct)}`}
+                  subtitle={`${tr(language, "Op Margin:", "هامش التشغيل:")} ${formatPercent(data.operating_margin_pct)}`}
                   currency={data.currency}
                   tone={toNumber(data.operating_profit) >= 0 ? "positive" : "negative"}
                   formulaTooltip={defMap.get("operating_profit")}
@@ -152,16 +157,16 @@ export const OverviewPage: React.FC = () => {
                   }
                 />
                 <KpiCard
-                  title="Net Profit"
+                  title={tr(language, "Net Profit", "صافي الربح")}
                   value={formatCurrency(data.net_profit, data.currency)}
-                  subtitle={`Net Non-Op: ${formatSignedCurrency(data.net_non_operating, data.currency)}`}
+                  subtitle={`${tr(language, "Net Non-Op:", "صافي غير التشغيلي:")} ${formatSignedCurrency(data.net_non_operating, data.currency)}`}
                   currency={data.currency}
                   tone={toNumber(data.net_profit) >= 0 ? "positive" : "negative"}
                   formulaTooltip={defMap.get("net_profit")}
                   onClick={() => navigate(`/transactions?status=posted&currency=${data.currency}`)}
                 />
                 <KpiCard
-                  title="Net Profit Margin"
+                  title={tr(language, "Net Profit Margin", "هامش صافي الربح")}
                   value={formatPercent(data.profit_margin_pct)}
                   subtitle={periodSub}
                   currency={data.currency}
@@ -176,18 +181,18 @@ export const OverviewPage: React.FC = () => {
                   onClick={() => navigate("/reports")}
                 />
                 <KpiCard
-                  title="Cash Balance"
+                  title={tr(language, "Cash Balance", "الرصيد النقدي")}
                   value={formatCurrency(data.cash_balance, data.currency)}
-                  subtitle={`As of ${data.end_date} (actual cash entries)`}
+                  subtitle={tr(language, `As of ${data.end_date} (actual cash entries)`, `حتى ${data.end_date} (التدفقات الفعلية)`)}
                   currency={data.currency}
                   tone="accent"
                   formulaTooltip={defMap.get("cash_balance")}
                   onClick={() => navigate("/cash-flow")}
                 />
                 <KpiCard
-                  title="Accounts Receivable"
+                  title={tr(language, "Accounts Receivable", "الذمم المدينة (مستحقات لنا)")}
                   value={formatCurrency(data.accounts_receivable, data.currency)}
-                  subtitle={`Unpaid / partially paid revenue · As of ${data.end_date}`}
+                  subtitle={tr(language, `Unpaid / partially paid revenue · As of ${data.end_date}`, `إيرادات غير محصلة / محصلة جزئياً · حتى ${data.end_date}`)}
                   currency={data.currency}
                   formulaTooltip={defMap.get("accounts_receivable")}
                   onClick={() =>
@@ -195,9 +200,9 @@ export const OverviewPage: React.FC = () => {
                   }
                 />
                 <KpiCard
-                  title="Accounts Payable"
+                  title={tr(language, "Accounts Payable", "الذمم الدائنة (مستحقات علينا)")}
                   value={formatCurrency(data.accounts_payable, data.currency)}
-                  subtitle={`Unpaid / partially paid expenses · As of ${data.end_date}`}
+                  subtitle={tr(language, `Unpaid / partially paid expenses · As of ${data.end_date}`, `مصروفات غير مسددة / مسددة جزئياً · حتى ${data.end_date}`)}
                   currency={data.currency}
                   formulaTooltip={defMap.get("accounts_payable")}
                   onClick={() =>

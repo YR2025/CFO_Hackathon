@@ -5,6 +5,7 @@ import {
   Building2,
   Calendar,
   ChevronDown,
+  Globe,
   LogOut,
   Menu,
   Search,
@@ -20,6 +21,7 @@ import {
   type DraftDateRangeState,
 } from "../../lib/dateRange";
 import { formatDateTime } from "../../lib/format";
+import { BREADCRUMB_AR_LABELS, tr } from "../../lib/i18n";
 import { Badge } from "../ui/Badge";
 
 const SUPPORTED_CURRENCIES = ["EGP", "USD", "EUR", "GBP", "SAR", "AED"];
@@ -34,6 +36,8 @@ export const TopBar: React.FC = () => {
     setDateRange,
     currency,
     setCurrency,
+    language,
+    toggleLanguage,
     setMobileNavOpen,
     notifications,
   } = useApp();
@@ -53,7 +57,8 @@ export const TopBar: React.FC = () => {
     setDraftRange(createDraftDateRange(dateRange));
   }, [dateRange]);
 
-  const pageLabel = getBreadcrumbLabel(location.pathname);
+  const rawPageLabel = getBreadcrumbLabel(location.pathname);
+  const pageLabel = language === "ar" ? BREADCRUMB_AR_LABELS[rawPageLabel] || rawPageLabel : rawPageLabel;
 
   const handleToggleDateMenu = () => {
     setShowDateMenu((open) => {
@@ -136,7 +141,7 @@ export const TopBar: React.FC = () => {
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search transactions, invoices, customers, vendors..."
+              placeholder={tr(language, "Search transactions, invoices, customers, vendors...", "ابحث في المعاملات، الفواتير، العملاء، الموردين...")}
               className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-9 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
             />
           </div>
@@ -155,14 +160,14 @@ export const TopBar: React.FC = () => {
               <span className="hidden sm:inline tabular-nums">
                 {dateRange.startDate} → {dateRange.endDate}
               </span>
-              <span className="sm:hidden">Period</span>
+              <span className="sm:hidden">{tr(language, "Period", "الفترة")}</span>
               <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
             </button>
 
             {showDateMenu && (
               <div className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-4 shadow-xl z-40">
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Reporting Period
+                  {tr(language, "Reporting Period", "فترة التقرير")}
                 </div>
                 <div className="mt-2 grid grid-cols-1 gap-1">
                   {DATE_PRESETS.map((p) => (
@@ -184,10 +189,10 @@ export const TopBar: React.FC = () => {
                   ))}
                 </div>
                 <div className="mt-3 border-t border-slate-100 pt-3 space-y-2">
-                  <div className="text-[11px] font-semibold text-slate-500">Custom Range</div>
+                  <div className="text-[11px] font-semibold text-slate-500">{tr(language, "Custom Range", "فترة مخصصة")}</div>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="text-[10px] text-slate-500">Start</label>
+                      <label className="text-[10px] text-slate-500">{tr(language, "Start", "من")}</label>
                       <input
                         type="date"
                         aria-label="Custom start date"
@@ -203,7 +208,7 @@ export const TopBar: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-slate-500">End</label>
+                      <label className="text-[10px] text-slate-500">{tr(language, "End", "إلى")}</label>
                       <input
                         type="date"
                         aria-label="Custom end date"
@@ -229,12 +234,24 @@ export const TopBar: React.FC = () => {
                     onClick={handleApplyCustomRange}
                     className="w-full rounded-lg bg-navy-900 py-1.5 text-xs font-medium text-white hover:bg-navy-800"
                   >
-                    Apply Range
+                    {tr(language, "Apply Range", "تطبيق الفترة")}
                   </button>
                 </div>
               </div>
             )}
           </div>
+
+          {/* Language toggle (EN / عربي) */}
+          <button
+            type="button"
+            onClick={toggleLanguage}
+            aria-label={tr(language, "Switch to Arabic", "التبديل إلى الإنجليزية")}
+            title={tr(language, "Switch UI to Arabic (RTL)", "تحويل الواجهة إلى الإنجليزية (LTR)")}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Globe className="h-3.5 w-3.5 text-blue-600" />
+            <span>{language === "ar" ? "EN" : "عربي"}</span>
+          </button>
 
           {/* Currency selector */}
           <select
@@ -271,7 +288,7 @@ export const TopBar: React.FC = () => {
             {showNotif && (
               <div className="absolute right-0 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-3 shadow-xl z-40">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                  <span className="text-xs font-semibold text-slate-800">Ingestion & Sync Activity</span>
+                  <span className="text-xs font-semibold text-slate-800">{tr(language, "Ingestion & Sync Activity", "نشاط الاستيراد والمزامنة")}</span>
                   <button
                     type="button"
                     onClick={() => {
@@ -280,12 +297,12 @@ export const TopBar: React.FC = () => {
                     }}
                     className="text-[11px] font-medium text-blue-600 hover:underline"
                   >
-                    View all
+                    {tr(language, "View all", "عرض الكل")}
                   </button>
                 </div>
                 <div className="mt-2 max-h-64 space-y-2 overflow-y-auto">
                   {notifications.length === 0 ? (
-                    <p className="py-6 text-center text-xs text-slate-400">No recent sync events.</p>
+                    <p className="py-6 text-center text-xs text-slate-400">{tr(language, "No recent sync events.", "لا توجد عمليات مزامنة حديثة.")}</p>
                   ) : (
                     notifications.map((job) => (
                       <div key={job.id} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 text-xs">
@@ -357,7 +374,7 @@ export const TopBar: React.FC = () => {
                   className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-slate-700 hover:bg-slate-100"
                 >
                   <Settings className="h-3.5 w-3.5" />
-                  Company & User Settings
+                  {tr(language, "Company & User Settings", "إعدادات الشركة والمستخدم")}
                 </button>
                 <button
                   type="button"
@@ -368,7 +385,7 @@ export const TopBar: React.FC = () => {
                   className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-rose-600 hover:bg-rose-50"
                 >
                   <LogOut className="h-3.5 w-3.5" />
-                  Sign out
+                  {tr(language, "Sign out", "تسجيل الخروج")}
                 </button>
               </div>
             )}
