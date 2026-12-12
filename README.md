@@ -61,6 +61,8 @@ SmartLedger separates **financial truth** from **narrative reasoning**:
   - **Scenario Lab (Zero LLM)**: Direct execution of 8 statistical & operations-research tools: **What-If**, **Monte Carlo** (`seed=42`, P5/Median/P95 & target probability), **Holt Linear Trend Forecast** (CI80 band), **LP Budget Optimization**, **Sensitivity Analysis**, **Pareto 80/20**, **SPC I-MR Anomaly Detection**, and **ROI Analysis**.
   - **Human-in-the-Loop Approval Workflow**: Actionable recommendations (`create_budget_alert`, `flag_transactions_for_review`, `review_vendor_contract`, `export_audit_pack`) require explicit `admin`/`owner` approval; approved actions execute only non-ledger allowlisted operations with `409 Conflict` double-decision protection.
   - **Interactive 7-Section In-App Executive Report**: Replaces legacy CFO Agent PDF generation with an interactive bilingual (**English LTR / Arabic RTL**) report covering Executive Summary, Financial Performance, Key Findings, Risk Assessment, Boardroom Analysis, Recommendations, and Assumptions & Limitations, preserving the selected language across refreshes. *(Note: Phase 1 deterministic financial statements on `/reports` continue to support CSV and PDF export.)*
+- **Full-App Bilingual Support (`EN / عربي` RTL) & Polished Executive UI**:
+  - Global **EN / عربي** toggle in the `TopBar` (`AppContext` + `i18n.ts` + `i18nDom.ts`) that switches the entire web interface to Arabic (`dir="rtl"`) with logical CSS alignment, colorful tone-accented `KpiCard`s, and localized CFO Agent warnings.
 - **Role-Based Access Control (RBAC) & Tenant Isolation**:
   - Multi-tenant workspaces scoped by `company_id` + `X-Company-Id` header and `company_memberships` roles (`owner`, `admin`, `analyst`, `viewer`), with clean state reset on company switching.
   - Explicit **DEMO** vs **LIVE** workspace separation and safe Data Management tools (redacted backups, clear financial data, demo/full reset).
@@ -175,9 +177,12 @@ LOCAL_AI_REQUIRED_ON_STARTUP=false
 
 2. **Option 2 — Host-Installed Ollama (Native Python / Local Dev):**
    - **Install Ollama:** Download and install from [https://ollama.com/download](https://ollama.com/download) (Windows, macOS, or Linux: `curl -fsSL https://ollama.com/install.sh | sh`).
-   - **Pull and verify the model:**
+   - **Pull and verify the model** (`qwen2.5:1.5b` recommended, or `qwen2.5:0.5b` for lightweight 8 GB RAM / CPU hosts):
      ```bash
+     # Recommended:
      ollama pull qwen2.5:1.5b
+     # Or lightweight (~400 MB) for constrained hosts:
+     ollama pull qwen2.5:0.5b
      ollama list
      ```
      *(If Ollama is not already running as a background service, start it with `ollama serve` and verify `curl http://127.0.0.1:11434/api/tags`.)*
@@ -185,9 +190,9 @@ LOCAL_AI_REQUIRED_ON_STARTUP=false
      ```env
      LOCAL_AI_ENABLED=true
      LOCAL_AI_BASE_URL=http://127.0.0.1:11434
-     LOCAL_AI_MODEL=qwen2.5:1.5b
+     LOCAL_AI_MODEL=qwen2.5:0.5b   # or qwen2.5:1.5b (must match `ollama list`)
      ```
-     *(Use `LOCAL_AI_BASE_URL=http://host.docker.internal:11434` if the backend runs in Docker while Ollama runs on the host.)*
+     *(Use `LOCAL_AI_BASE_URL=http://host.docker.internal:11434` if the backend runs in Docker while Ollama runs on the host. If running without PostgreSQL locally, set `DATABASE_URL=sqlite:///./storage/smartledger_dev.db`.)*
    - **Restart the backend server** (`Ctrl + C` in the backend terminal, then re-run `uvicorn`) so it reads the updated `.env`.
 
 3. Verify connectivity in the UI under **Settings → Local AI & Models** (`Test Ollama Connection`) or via `GET /api/v1/local-ai/health`. If Ollama later stops or times out, SmartLedger degrades gracefully to `deterministic_fallback` mode without crashing.
@@ -311,6 +316,23 @@ npm run dev
 **Restarting after editing `.env`:**
 1. Click inside the running backend terminal window and press `Ctrl + C` to stop Uvicorn.
 2. Re-run `python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8001` (or `docker compose up -d --force-recreate backend` if using Docker).
+
+### Unified Single-URL Serving & Instant Public Sharing (No Credit Card Required)
+When `frontend/dist` is built with a relative API base URL (`VITE_API_BASE_URL=/api/v1`), FastAPI (`backend/app/main.py`) automatically serves both the React SPA and the REST API on port `8001`:
+```powershell
+# 1. Build frontend for unified serving (Windows PowerShell)
+cd frontend
+$env:VITE_API_BASE_URL="/api/v1"; npm run build
+
+# 2. Start backend (serves both UI and /api/v1/* on http://127.0.0.1:8001)
+cd ..\backend
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8001
+
+# 3. Optional: expose publicly via Cloudflare Quick Tunnel (no account or card needed)
+winget install Cloudflare.cloudflared
+cloudflared tunnel --url http://127.0.0.1:8001
+```
+*(A ready-to-upload 12-row demo Excel workbook is also included at `backend/sample_data/SmartLedger_Hackathon_Demo_2026.xlsx`.)*
 
 For dedicated on-premise production servers, inspect `docker-compose.prod.yml` and [docs/local-offline-installation.md](docs/local-offline-installation.md).
 
