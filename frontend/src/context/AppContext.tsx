@@ -12,6 +12,7 @@ import {
   savePersistedLanguage,
   type AppLanguage,
 } from "../lib/i18n";
+import { applyDomTranslation } from "../lib/i18nDom";
 import type { Company, ImportJob } from "../types/api";
 import { useAuth } from "./AuthContext";
 
@@ -92,10 +93,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   useEffect(() => {
-    if (typeof document !== "undefined") {
-      document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
-      document.documentElement.lang = language;
+    if (typeof document === "undefined") return;
+    document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
+    document.documentElement.lang = language;
+
+    const root = document.getElementById("root") || document.body;
+    applyDomTranslation(root, language);
+
+    if (language !== "ar" || typeof MutationObserver === "undefined") {
+      return;
     }
+
+    let scheduled = false;
+    const observer = new MutationObserver(() => {
+      if (scheduled) return;
+      scheduled = true;
+      requestAnimationFrame(() => {
+        scheduled = false;
+        applyDomTranslation(root, "ar");
+      });
+    });
+
+    observer.observe(root, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+
+    return () => observer.disconnect();
   }, [language]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);

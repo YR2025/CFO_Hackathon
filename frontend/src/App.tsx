@@ -31,23 +31,21 @@ const ProtectedApp: React.FC = () => {
   }
 
   return (
-    <AppProvider>
-      <Routes>
-        <Route element={<AppShell />}>
-          <Route path="/" element={<OverviewPage />} />
-          <Route path="/revenue" element={<RevenuePage />} />
-          <Route path="/expenses" element={<ExpensesPage />} />
-          <Route path="/cash-flow" element={<CashFlowPage />} />
-          <Route path="/budget-vs-actual" element={<BudgetVsActualPage />} />
-          <Route path="/transactions" element={<TransactionsPage />} />
-          <Route path="/data-sources" element={<DataSourcesPage />} />
-          <Route path="/reports" element={<ReportsPage />} />
-          <Route path="/cfo-agent" element={<CFOAgentPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Route>
-      </Routes>
-    </AppProvider>
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route path="/" element={<OverviewPage />} />
+        <Route path="/revenue" element={<RevenuePage />} />
+        <Route path="/expenses" element={<ExpensesPage />} />
+        <Route path="/cash-flow" element={<CashFlowPage />} />
+        <Route path="/budget-vs-actual" element={<BudgetVsActualPage />} />
+        <Route path="/transactions" element={<TransactionsPage />} />
+        <Route path="/data-sources" element={<DataSourcesPage />} />
+        <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/cfo-agent" element={<CFOAgentPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
   );
 };
 
@@ -55,7 +53,9 @@ export function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <ProtectedApp />
+        <AppProvider>
+          <ProtectedApp />
+        </AppProvider>
       </AuthProvider>
     </BrowserRouter>
   );
