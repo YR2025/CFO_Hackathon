@@ -9,10 +9,11 @@ import { EmptyState, ErrorState, LoadingSkeleton } from "../components/ui/States
 import { useApp } from "../context/AppContext";
 import { api, ApiError } from "../lib/api";
 import { formatCurrency, formatDate, toNumber } from "../lib/format";
+import { tr } from "../lib/i18n";
 import type { CashFlowAnalyticsResponse } from "../types/api";
 
 export const CashFlowPage: React.FC = () => {
-  const { activeCompany, dateRange, currency, dataVersion } = useApp();
+  const { activeCompany, dateRange, currency, dataVersion, language } = useApp();
   const navigate = useNavigate();
 
   const [direction, setDirection] = useState("");
@@ -46,8 +47,12 @@ export const CashFlowPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        title="Cash Flow"
-        subtitle="Actual bank and cash movements separated strictly from accrual revenue and expenses."
+        title={tr(language, "Cash Flow", "التدفق النقدي")}
+        subtitle={tr(
+          language,
+          "Actual bank and cash movements separated strictly from accrual revenue and expenses.",
+          "حركات البنوك والنقدية الفعلية مفصولة تماماً عن الإيرادات والمصروفات المستحقة."
+        )}
       />
 
       {loading ? (
@@ -60,27 +65,27 @@ export const CashFlowPage: React.FC = () => {
           <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-xs text-slate-600 shadow-sm">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
             <div className="space-y-1">
-              <p className="font-semibold text-slate-800">Actual Cash Basis vs Recognized Accrual Basis</p>
+              <p className="font-semibold text-slate-800">{tr(language, "Actual Cash Basis vs Recognized Accrual Basis", "الأساس النقدي الفعلي مقابل أساس الاستحقاق")}</p>
               <p>{data.methodology_note}</p>
               <div className="flex flex-wrap gap-4 pt-1 text-[11px] text-slate-500 tabular-nums">
                 <span>
-                  Recognized Revenue (period):{" "}
+                  {tr(language, "Recognized Revenue (period):", "الإيرادات المعترف بها (للفترة):")}{" "}
                   <strong className="text-slate-800">
                     {formatCurrency(data.recognized_revenue_in_period, data.currency)}
                   </strong>
                 </span>
                 <span>
-                  Actual Cash Inflows (period):{" "}
+                  {tr(language, "Actual Cash Inflows (period):", "التدفقات النقدية الداخلة (للفترة):")}{" "}
                   <strong className="text-emerald-700">{formatCurrency(data.cash_inflows, data.currency)}</strong>
                 </span>
                 <span>
-                  Recognized Expenses (period):{" "}
+                  {tr(language, "Recognized Expenses (period):", "المصروفات المعترف بها (للفترة):")}{" "}
                   <strong className="text-slate-800">
                     {formatCurrency(data.recognized_expenses_in_period, data.currency)}
                   </strong>
                 </span>
                 <span>
-                  Actual Cash Outflows (period):{" "}
+                  {tr(language, "Actual Cash Outflows (period):", "التدفقات النقدية الخارجة (للفترة):")}{" "}
                   <strong className="text-rose-700">{formatCurrency(data.cash_outflows, data.currency)}</strong>
                 </span>
               </div>
@@ -105,29 +110,29 @@ export const CashFlowPage: React.FC = () => {
             <>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
                 <KpiCard
-                  title="Opening Balance"
+                  title={tr(language, "Opening Balance", "الرصيد الافتتاحي")}
                   value={formatCurrency(data.opening_balance, data.currency)}
-                  subtitle={`As of ${data.start_date}`}
+                  subtitle={tr(language, `As of ${data.start_date}`, `بتاريخ ${data.start_date}`)}
                   currency={data.currency}
                 />
                 <KpiCard
-                  title="Cash Inflows"
+                  title={tr(language, "Cash Inflows", "التدفقات الداخلة")}
                   value={formatCurrency(data.cash_inflows, data.currency)}
-                  subtitle="Actual receipts"
+                  subtitle={tr(language, "Actual receipts", "المقبوضات الفعلية")}
                   currency={data.currency}
                   tone="positive"
                 />
                 <KpiCard
-                  title="Cash Outflows"
+                  title={tr(language, "Cash Outflows", "التدفقات الخارجة")}
                   value={formatCurrency(data.cash_outflows, data.currency)}
-                  subtitle="Actual disbursements"
+                  subtitle={tr(language, "Actual disbursements", "المدفوعات الفعلية")}
                   currency={data.currency}
                   tone="negative"
                 />
                 <KpiCard
-                  title="Net Cash Flow"
+                  title={tr(language, "Net Cash Flow", "صافي التدفق النقدي")}
                   value={formatCurrency(data.net_cash_flow, data.currency)}
-                  subtitle="Inflows minus outflows"
+                  subtitle={tr(language, "Inflows minus outflows", "الداخلة مطروحاً منها الخارجة")}
                   currency={data.currency}
                   tone={toNumber(data.net_cash_flow) >= 0 ? "positive" : "negative"}
                 />

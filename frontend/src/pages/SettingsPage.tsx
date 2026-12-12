@@ -9,12 +9,13 @@ import { useApp } from "../context/AppContext";
 import { useAuth } from "../context/AuthContext";
 import { api, ApiError } from "../lib/api";
 import { formatCurrency } from "../lib/format";
+import { tr } from "../lib/i18n";
 import type { BudgetSummaryRecord, Category, Department } from "../types/api";
 
 type SettingsTab = "company" | "departments" | "categories" | "budgets" | "data_management" | "local_ai" | "user";
 
 export const SettingsPage: React.FC = () => {
-  const { activeCompany, refreshCompanies, selectCompany, bumpDataVersion, dataVersion } = useApp();
+  const { activeCompany, refreshCompanies, selectCompany, bumpDataVersion, dataVersion, language } = useApp();
   const { user, refreshUser } = useAuth();
 
   const [tab, setTab] = useState<SettingsTab>("company");
@@ -233,8 +234,12 @@ export const SettingsPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        title="Settings & Governance"
-        subtitle="Manage company profile, fiscal year, chart categories, departments, budgets, and user preferences."
+        title={tr(language, "Settings & Governance", "الإعدادات والحوكمة")}
+        subtitle={tr(
+          language,
+          "Manage company profile, fiscal year, chart categories, departments, budgets, and user preferences.",
+          "إدارة ملف الشركة، السنة المالية، شجرة الفئات، الأقسام، الميزانيات، والذكاء الاصطناعي المحلي."
+        )}
       />
 
       {message && (
@@ -248,13 +253,13 @@ export const SettingsPage: React.FC = () => {
       <div className="mb-6 flex flex-wrap gap-2 border-b border-slate-200 pb-3">
         {(
           [
-            ["company", "Company Profile & Tenants"],
-            ["departments", "Departments"],
-            ["categories", "Revenue & Expense Categories"],
-            ["budgets", "Budgets"],
-            ["data_management", "Data Management"],
-            ["local_ai", "Local AI & Models"],
-            ["user", "User Settings"],
+            ["company", tr(language, "Company Profile & Tenants", "ملف الشركة والمستأجرين")],
+            ["departments", tr(language, "Departments", "الأقسام")],
+            ["categories", tr(language, "Revenue & Expense Categories", "فئات الإيرادات والمصروفات")],
+            ["budgets", tr(language, "Budgets", "الميزانيات")],
+            ["data_management", tr(language, "Data Management", "إدارة البيانات")],
+            ["local_ai", tr(language, "Local AI & Models", "الذكاء الاصطناعي المحلي والنماذج")],
+            ["user", tr(language, "User Settings", "إعدادات المستخدم")],
           ] as Array<[SettingsTab, string]>
         ).map(([id, label]) => (
           <button

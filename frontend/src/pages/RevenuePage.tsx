@@ -8,10 +8,11 @@ import { EmptyState, ErrorState, LoadingSkeleton } from "../components/ui/States
 import { useApp } from "../context/AppContext";
 import { api, ApiError } from "../lib/api";
 import { formatCurrency, formatDate } from "../lib/format";
+import { tr } from "../lib/i18n";
 import type { Category, Department, LookupEntity, RevenueAnalyticsResponse, TransactionListItem } from "../types/api";
 
 export const RevenuePage: React.FC = () => {
-  const { activeCompany, dateRange, currency, dataVersion } = useApp();
+  const { activeCompany, dateRange, currency, dataVersion, language } = useApp();
   const navigate = useNavigate();
 
   const [customerId, setCustomerId] = useState("");
@@ -80,8 +81,12 @@ export const RevenuePage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        title="Revenue Analytics"
-        subtitle="Recognized revenue performance by customer, product/service, category, and department."
+        title={tr(language, "Revenue Analytics", "تحليلات الإيرادات")}
+        subtitle={tr(
+          language,
+          "Recognized revenue performance by customer, product/service, category, and department.",
+          "أداء الإيرادات المعترف بها حسب العميل والمنتج/الخدمة والفئة والقسم."
+        )}
       />
 
       {/* Filter Bar */}
@@ -92,7 +97,7 @@ export const RevenuePage: React.FC = () => {
           onChange={(e) => setCustomerId(e.target.value)}
           className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700"
         >
-          <option value="">All Customers</option>
+          <option value="">{tr(language, "All Customers", "جميع العملاء")}</option>
           {customers.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -106,7 +111,7 @@ export const RevenuePage: React.FC = () => {
           onChange={(e) => setCategoryId(e.target.value)}
           className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700"
         >
-          <option value="">All Revenue Categories</option>
+          <option value="">{tr(language, "All Revenue Categories", "جميع فئات الإيرادات")}</option>
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -120,7 +125,7 @@ export const RevenuePage: React.FC = () => {
           onChange={(e) => setDepartmentId(e.target.value)}
           className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700"
         >
-          <option value="">All Departments</option>
+          <option value="">{tr(language, "All Departments", "جميع الأقسام")}</option>
           {departments.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}

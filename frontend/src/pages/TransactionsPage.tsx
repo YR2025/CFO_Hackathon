@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, LoadingSkeleton } from "../components/ui/States
 import { useApp } from "../context/AppContext";
 import { api, ApiError } from "../lib/api";
 import { formatCurrency, formatDate, formatDateTime } from "../lib/format";
+import { tr } from "../lib/i18n";
 import type {
   Category,
   DataSource,
@@ -17,7 +18,7 @@ import type {
 } from "../types/api";
 
 export const TransactionsPage: React.FC = () => {
-  const { activeCompany, dateRange, currency, dataVersion } = useApp();
+  const { activeCompany, dateRange, currency, dataVersion, language } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [search, setSearch] = useState(searchParams.get("search") || "");
@@ -148,8 +149,12 @@ export const TransactionsPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        title="Transactions Ledger"
-        subtitle="Auditable transaction records with row-level lineage back to source files, SQL tables, and import jobs."
+        title={tr(language, "Transactions Ledger", "دفتر المعاملات المالية")}
+        subtitle={tr(
+          language,
+          "Auditable transaction records with row-level lineage back to source files, SQL tables, and import jobs.",
+          "سجلات معاملات قابلة للتدقيق مع تتبع مصدر كل صف حتى الملفات أو جداول SQL وعمليات الاستيراد."
+        )}
       />
 
       {/* Search & Multi-Filter Bar */}
@@ -164,7 +169,11 @@ export const TransactionsPage: React.FC = () => {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search description, invoice/ref #, source row ID, customer or vendor..."
+              placeholder={tr(
+                language,
+                "Search description, invoice/ref #, source row ID, customer or vendor...",
+                "ابحث في الوصف، رقم الفاتورة/المرجع، العميل أو المورد..."
+              )}
               className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-xs text-slate-800 focus:border-blue-500 focus:bg-white focus:outline-none"
             />
           </div>
@@ -178,10 +187,10 @@ export const TransactionsPage: React.FC = () => {
             }}
             className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700"
           >
-            <option value="">All Types</option>
-            <option value="revenue">Revenue</option>
-            <option value="expense">Expense</option>
-            <option value="adjustment">Adjustment</option>
+            <option value="">{tr(language, "All Types", "جميع الأنواع")}</option>
+            <option value="revenue">{tr(language, "Revenue", "إيراد")}</option>
+            <option value="expense">{tr(language, "Expense", "مصروف")}</option>
+            <option value="adjustment">{tr(language, "Adjustment", "تسوية")}</option>
           </select>
 
           <select

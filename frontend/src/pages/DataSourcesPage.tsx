@@ -9,10 +9,11 @@ import { EmptyState, ErrorState, LoadingSkeleton } from "../components/ui/States
 import { useApp } from "../context/AppContext";
 import { api, ApiError } from "../lib/api";
 import { formatDateTime } from "../lib/format";
+import { tr } from "../lib/i18n";
 import type { DataSource, ImportErrorItem, ImportJob } from "../types/api";
 
 export const DataSourcesPage: React.FC = () => {
-  const { activeCompany, currency, dataVersion, bumpDataVersion } = useApp();
+  const { activeCompany, currency, dataVersion, bumpDataVersion, language } = useApp();
 
   const [sources, setSources] = useState<DataSource[]>([]);
   const [jobs, setJobs] = useState<ImportJob[]>([]);
@@ -127,7 +128,7 @@ export const DataSourcesPage: React.FC = () => {
               className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
             >
               <Upload className="h-3.5 w-3.5" />
-              Upload Excel / CSV
+              {tr(language, "Upload Excel / CSV", "رفع ملف Excel / CSV")}
             </button>
             <button
               type="button"
@@ -135,7 +136,7 @@ export const DataSourcesPage: React.FC = () => {
               className="inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-navy-800"
             >
               <Database className="h-3.5 w-3.5" />
-              Connect PostgreSQL / MySQL
+              {tr(language, "Connect PostgreSQL / MySQL", "ربط قاعدة بيانات PostgreSQL / MySQL")}
             </button>
           </>
         }
@@ -157,9 +158,15 @@ export const DataSourcesPage: React.FC = () => {
           <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">Connected Data Sources ({sources.length})</h2>
+                <h2 className="text-sm font-semibold text-slate-900">
+                  {tr(language, "Connected Data Sources", "مصادر البيانات المتصلة")} ({sources.length})
+                </h2>
                 <p className="text-xs text-slate-500">
-                  Credentials are encrypted at rest and never exposed in API responses or logs.
+                  {tr(
+                    language,
+                    "Credentials are encrypted at rest and never exposed in API responses or logs.",
+                    "بيانات الاعتماد مشفرة بالكامل ولا تظهر أبداً في استجابات الـ API أو السجلات."
+                  )}
                 </p>
               </div>
               <button
@@ -168,7 +175,7 @@ export const DataSourcesPage: React.FC = () => {
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                Refresh
+                {tr(language, "Refresh", "تحديث")}
               </button>
             </div>
 

@@ -8,10 +8,11 @@ import { EmptyState, ErrorState, LoadingSkeleton } from "../components/ui/States
 import { useApp } from "../context/AppContext";
 import { api, ApiError } from "../lib/api";
 import { formatCurrency, formatDate } from "../lib/format";
+import { tr } from "../lib/i18n";
 import type { Category, Department, ExpenseAnalyticsResponse, LookupEntity, TransactionListItem } from "../types/api";
 
 export const ExpensesPage: React.FC = () => {
-  const { activeCompany, dateRange, currency, dataVersion } = useApp();
+  const { activeCompany, dateRange, currency, dataVersion, language } = useApp();
   const navigate = useNavigate();
 
   const [vendorId, setVendorId] = useState("");
@@ -80,8 +81,12 @@ export const ExpensesPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        title="Expense Analytics"
-        subtitle="Operating vs non-operating expense structure across departments, categories, and vendors."
+        title={tr(language, "Expense Analytics", "تحليلات المصروفات")}
+        subtitle={tr(
+          language,
+          "Operating vs non-operating expense structure across departments, categories, and vendors.",
+          "هيكل المصروفات التشغيلية وغير التشغيلية عبر الأقسام والفئات والموردين."
+        )}
       />
 
       <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -91,7 +96,7 @@ export const ExpensesPage: React.FC = () => {
           onChange={(e) => setDepartmentId(e.target.value)}
           className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700"
         >
-          <option value="">All Departments</option>
+          <option value="">{tr(language, "All Departments", "جميع الأقسام")}</option>
           {departments.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}
@@ -105,7 +110,7 @@ export const ExpensesPage: React.FC = () => {
           onChange={(e) => setCategoryId(e.target.value)}
           className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700"
         >
-          <option value="">All Expense Categories</option>
+          <option value="">{tr(language, "All Expense Categories", "جميع فئات المصروفات")}</option>
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name} ({c.classification})
@@ -119,7 +124,7 @@ export const ExpensesPage: React.FC = () => {
           onChange={(e) => setVendorId(e.target.value)}
           className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700"
         >
-          <option value="">All Vendors</option>
+          <option value="">{tr(language, "All Vendors", "جميع الموردين")}</option>
           {vendors.map((v) => (
             <option key={v.id} value={v.id}>
               {v.name}

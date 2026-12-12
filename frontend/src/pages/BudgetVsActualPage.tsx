@@ -9,10 +9,11 @@ import { ErrorState, LoadingSkeleton } from "../components/ui/States";
 import { useApp } from "../context/AppContext";
 import { api, ApiError } from "../lib/api";
 import { formatCurrency, formatPeriodLabel, formatPercent, toNumber } from "../lib/format";
+import { tr } from "../lib/i18n";
 import type { BudgetVsActualResponse } from "../types/api";
 
 export const BudgetVsActualPage: React.FC = () => {
-  const { activeCompany, dateRange, currency, dataVersion } = useApp();
+  const { activeCompany, dateRange, currency, dataVersion, language } = useApp();
   const navigate = useNavigate();
 
   const [data, setData] = useState<BudgetVsActualResponse | null>(null);
@@ -43,24 +44,28 @@ export const BudgetVsActualPage: React.FC = () => {
   }, [loadData, dataVersion]);
 
   const statusBadge = (status: string) => {
-    if (status === "favorable") return <Badge variant="success">Favorable</Badge>;
-    if (status === "unfavorable") return <Badge variant="danger">Unfavorable</Badge>;
-    if (status === "no_budget") return <Badge variant="warning">No Budget</Badge>;
-    return <Badge variant="neutral">On Target</Badge>;
+    if (status === "favorable") return <Badge variant="success">{tr(language, "Favorable", "ملائم")}</Badge>;
+    if (status === "unfavorable") return <Badge variant="danger">{tr(language, "Unfavorable", "غير ملائم")}</Badge>;
+    if (status === "no_budget") return <Badge variant="warning">{tr(language, "No Budget", "بدون ميزانية")}</Badge>;
+    return <Badge variant="neutral">{tr(language, "On Target", "مطابق للهدف")}</Badge>;
   };
 
   return (
     <div>
       <PageHeader
-        title="Budget vs Actual"
-        subtitle="Deterministic variance tracking (Actual − Budget) across monthly periods, departments, and categories."
+        title={tr(language, "Budget vs Actual", "الميزانية مقابل الفعلي")}
+        subtitle={tr(
+          language,
+          "Deterministic variance tracking (Actual − Budget) across monthly periods, departments, and categories.",
+          "تتبع الانحرافات الحتمي (الفعلي − الميزانية) عبر الأشهر والأقسام والفئات."
+        )}
         actions={
           <button
             type="button"
             onClick={() => navigate("/settings")}
             className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
-            Manage Budgets
+            {tr(language, "Manage Budgets", "إدارة الميزانيات")}
           </button>
         }
       />
@@ -91,25 +96,25 @@ export const BudgetVsActualPage: React.FC = () => {
           {/* Top Variance Cards */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <KpiCard
-              title="Revenue Variance"
+              title={tr(language, "Revenue Variance", "انحراف الإيرادات")}
               value={formatCurrency(data.revenue_variance, data.currency)}
-              subtitle={`Budget ${formatCurrency(data.budgeted_revenue, data.currency)} · Actual ${formatCurrency(data.actual_revenue, data.currency)}`}
+              subtitle={`${tr(language, "Budget", "الميزانية")} ${formatCurrency(data.budgeted_revenue, data.currency)} · ${tr(language, "Actual", "الفعلي")} ${formatCurrency(data.actual_revenue, data.currency)}`}
               currency={data.currency}
               tone={toNumber(data.revenue_variance) >= 0 ? "positive" : "negative"}
               badge={<Badge variant="neutral">{formatPercent(data.revenue_variance_pct)}</Badge>}
             />
             <KpiCard
-              title="Expense Variance"
+              title={tr(language, "Expense Variance", "انحراف المصروفات")}
               value={formatCurrency(data.expense_variance, data.currency)}
-              subtitle={`Budget ${formatCurrency(data.budgeted_expenses, data.currency)} · Actual ${formatCurrency(data.actual_expenses, data.currency)}`}
+              subtitle={`${tr(language, "Budget", "الميزانية")} ${formatCurrency(data.budgeted_expenses, data.currency)} · ${tr(language, "Actual", "الفعلي")} ${formatCurrency(data.actual_expenses, data.currency)}`}
               currency={data.currency}
               tone={toNumber(data.expense_variance) <= 0 ? "positive" : "negative"}
               badge={<Badge variant="neutral">{formatPercent(data.expense_variance_pct)}</Badge>}
             />
             <KpiCard
-              title="Net Profit Variance"
+              title={tr(language, "Net Profit Variance", "انحراف صافي الربح")}
               value={formatCurrency(data.profit_variance, data.currency)}
-              subtitle={`Budget ${formatCurrency(data.budgeted_profit, data.currency)} · Actual ${formatCurrency(data.actual_profit, data.currency)}`}
+              subtitle={`${tr(language, "Budget", "الميزانية")} ${formatCurrency(data.budgeted_profit, data.currency)} · ${tr(language, "Actual", "الفعلي")} ${formatCurrency(data.actual_profit, data.currency)}`}
               currency={data.currency}
               tone={toNumber(data.profit_variance) >= 0 ? "positive" : "negative"}
               badge={<Badge variant="neutral">{formatPercent(data.profit_variance_pct)}</Badge>}
@@ -122,9 +127,9 @@ export const BudgetVsActualPage: React.FC = () => {
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-semibold text-slate-900">
-                    Monthly Comparison {data.budget_name ? `— ${data.budget_name}` : ""}
+                    {tr(language, "Monthly Comparison", "المقارنة الشهرية")} {data.budget_name ? `— ${data.budget_name}` : ""}
                   </h2>
-                  <p className="text-xs text-slate-500">Planned budget vs posted actuals by month</p>
+                  <p className="text-xs text-slate-500">{tr(language, "Planned budget vs posted actuals by month", "الميزانية المخططة مقابل الفعلي المرحّل شهرياً")}</p>
                 </div>
                 <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
                   <button

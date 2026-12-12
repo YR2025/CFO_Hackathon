@@ -6,38 +6,49 @@ import { ErrorState, LoadingSkeleton } from "../components/ui/States";
 import { useApp } from "../context/AppContext";
 import { api, ApiError } from "../lib/api";
 import { formatCurrency, formatDateTime, formatPercent } from "../lib/format";
+import { tr } from "../lib/i18n";
 import type { ReportResponse, ReportType } from "../types/api";
 
-const REPORT_CATALOG: Array<{ type: ReportType; title: string; description: string }> = [
+const REPORT_CATALOG: Array<{ type: ReportType; title: string; titleAr: string; description: string; descriptionAr: string }> = [
   {
     type: "profit_and_loss",
     title: "Profit & Loss Summary",
+    titleAr: "ملخص الأرباح والخسائر",
     description: "Operating vs non-operating income and expenses, operating profit, adjustments, and net margin.",
+    descriptionAr: "الإيرادات والمصروفات التشغيلية وغير التشغيلية، والربح التشغيلي، والتسويات، وصافي الهامش.",
   },
   {
     type: "revenue",
     title: "Revenue Report",
+    titleAr: "تقرير الإيرادات",
     description: "Recognized revenue breakdown by customer, department, and product/service.",
+    descriptionAr: "تفصيل الإيرادات المعترف بها حسب العميل والقسم والمنتج أو الخدمة.",
   },
   {
     type: "expenses",
     title: "Expense Report",
+    titleAr: "تقرير المصروفات",
     description: "Detailed expenses segmented by department, category classification, and vendor.",
+    descriptionAr: "تفصيل المصروفات مقسمة حسب القسم وتصنيف الفئة والمورد.",
   },
   {
     type: "cash_flow",
     title: "Cash Flow Report",
+    titleAr: "تقرير التدفق النقدي",
     description: "Actual cash inflows, outflows, opening balance, and closing cash reconciliation.",
+    descriptionAr: "التدفقات النقدية الداخلة والخارجة الفعلية والرصيد الافتتاحي وتسوية النقدية الختامية.",
   },
   {
     type: "budget_variance",
     title: "Budget Variance Report",
+    titleAr: "تقرير انحرافات الميزانية",
     description: "Budgeted vs actual performance with variance amounts and percentages.",
+    descriptionAr: "الأداء المخطط مقابل الفعلي مع قيم ونسب الانحرافات.",
   },
 ];
 
 export const ReportsPage: React.FC = () => {
-  const { activeCompany, dateRange, currency, dataVersion } = useApp();
+  const { activeCompany, dateRange, currency, dataVersion, language } = useApp();
 
   const [selectedType, setSelectedType] = useState<ReportType>("profit_and_loss");
   const [report, setReport] = useState<ReportResponse | null>(null);
@@ -86,8 +97,12 @@ export const ReportsPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        title="Financial Reports"
-        subtitle="Deterministic, audit-ready financial statements with CSV and PDF export."
+        title={tr(language, "Financial Reports", "التقارير المالية")}
+        subtitle={tr(
+          language,
+          "Deterministic, audit-ready financial statements with CSV and PDF export.",
+          "قوائم مالية حتمية جاهزة للتدقيق مع إمكانية التصدير بصيغتي CSV وPDF."
+        )}
         actions={
           <>
             <button
@@ -97,7 +112,7 @@ export const ReportsPage: React.FC = () => {
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
               <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
-              {exporting === "csv" ? "Exporting..." : "Export CSV"}
+              {exporting === "csv" ? tr(language, "Exporting...", "جارٍ التصدير...") : tr(language, "Export CSV", "تصدير CSV")}
             </button>
             <button
               type="button"
@@ -106,7 +121,7 @@ export const ReportsPage: React.FC = () => {
               className="inline-flex items-center gap-1.5 rounded-lg bg-navy-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-navy-800 disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" />
-              {exporting === "pdf" ? "Generating PDF..." : "Export PDF"}
+              {exporting === "pdf" ? tr(language, "Generating PDF...", "جارٍ إنشاء PDF...") : tr(language, "Export PDF", "تصدير PDF")}
             </button>
           </>
         }
@@ -129,9 +144,11 @@ export const ReportsPage: React.FC = () => {
             >
               <div className="flex items-center gap-2">
                 <FileText className={`h-4 w-4 ${active ? "text-blue-600" : "text-slate-400"}`} />
-                <span className="text-xs font-semibold text-slate-900">{item.title}</span>
+                <span className="text-xs font-semibold text-slate-900">{language === "ar" ? item.titleAr : item.title}</span>
               </div>
-              <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">{item.description}</p>
+              <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                {language === "ar" ? item.descriptionAr : item.description}
+              </p>
             </button>
           );
         })}

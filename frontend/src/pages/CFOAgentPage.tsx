@@ -54,6 +54,7 @@ import {
   formatUserFriendlyError,
 } from "../lib/cfoAgentApi";
 import { formatCurrency, formatDateTime, formatPercent } from "../lib/format";
+import { tr } from "../lib/i18n";
 import type {
   CFOAgentApprovalDecisionRequest,
   CFOAgentApprovalStatus,
@@ -83,14 +84,15 @@ type WorkspaceTab =
 const TABS: Array<{
   id: WorkspaceTab;
   label: string;
+  labelAr: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { id: "investigation", label: "Investigation", icon: Bot },
-  { id: "chat", label: "CFO Chat", icon: MessageSquare },
-  { id: "scenarios", label: "Scenario Lab", icon: FlaskConical },
-  { id: "approvals", label: "Approvals", icon: CheckSquare },
-  { id: "report", label: "Executive Report", icon: FileText },
+  { id: "dashboard", label: "Dashboard", labelAr: "لوحة القيادة", icon: LayoutDashboard },
+  { id: "investigation", label: "Investigation", labelAr: "التحقيقات", icon: Bot },
+  { id: "chat", label: "CFO Chat", labelAr: "محادثة المدير المالي", icon: MessageSquare },
+  { id: "scenarios", label: "Scenario Lab", labelAr: "مختبر السيناريوهات (OR)", icon: FlaskConical },
+  { id: "approvals", label: "Approvals", labelAr: "الاعتمادات", icon: CheckSquare },
+  { id: "report", label: "Executive Report", labelAr: "التقرير التنفيذي", icon: FileText },
 ];
 
 const EMPTY_APPROVALS_STATE: ApprovalCoordinatorState = {
@@ -100,7 +102,7 @@ const EMPTY_APPROVALS_STATE: ApprovalCoordinatorState = {
 };
 
 export const CFOAgentPage: React.FC = () => {
-  const { activeCompany, dateRange, currency, dataVersion } = useApp();
+  const { activeCompany, dateRange, currency, dataVersion, language } = useApp();
   const [searchParams] = useSearchParams();
   const demoModeEnabled = searchParams.get("demo") === "1";
 
@@ -876,12 +878,20 @@ export const CFOAgentPage: React.FC = () => {
     return (
       <div className="space-y-6">
         <PageHeader
-          title="Autonomous CFO Agent"
-          subtitle="Deterministic financial intelligence, Boardroom synthesis, Scenario Lab, and safe approvals"
+          title={tr(language, "Autonomous CFO Agent", "وكيل المدير المالي الذكي")}
+          subtitle={tr(
+            language,
+            "Deterministic financial intelligence, Boardroom synthesis, Scenario Lab, and safe approvals",
+            "ذكاء مالي حتمي، مجلس إدارة متعدد الوكلاء، مختبر السيناريوهات وبحوث العمليات، واعتمادات آمنة"
+          )}
         />
         <EmptyState
-          title="No active company selected"
-          description="Select or create a company in the top bar to launch CFO Agent investigations."
+          title={tr(language, "No active company selected", "لم يتم اختيار شركة نشطة")}
+          description={tr(
+            language,
+            "Select or create a company in the top bar to launch CFO Agent investigations.",
+            "اختر أو أنشئ شركة من الشريط العلوي لبدء تحقيقات وكيل المدير المالي."
+          )}
         />
       </div>
     );
@@ -893,11 +903,15 @@ export const CFOAgentPage: React.FC = () => {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Autonomous CFO Agent"
-        subtitle="Evidence-verified financial investigations, multi-role Boardroom debate, Scenario Lab, and safe approvals"
+        title={tr(language, "Autonomous CFO Agent", "وكيل المدير المالي الذكي")}
+        subtitle={tr(
+          language,
+          "Evidence-verified financial investigations, multi-role Boardroom debate, Scenario Lab, and safe approvals",
+          "تحقيقات مالية موثقة بالأدلة، مناقشة مجلس الإدارة متعدد الأدوار، مختبر السيناريوهات، واعتمادات آمنة"
+        )}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="neutral">Role: {(userRole || "viewer").toUpperCase()}</Badge>
+            <Badge variant="neutral">{tr(language, "Role:", "الدور:")} {(userRole || "viewer").toUpperCase()}</Badge>
             {aiHealth && (
               <Badge
                 variant={
@@ -909,7 +923,7 @@ export const CFOAgentPage: React.FC = () => {
                 }
               >
                 <Activity className="h-3 w-3" />
-                Local AI: {aiHealth.status}
+                {tr(language, "Local AI:", "الذكاء المحلي:")} {aiHealth.status}
               </Badge>
             )}
             <button
@@ -923,7 +937,7 @@ export const CFOAgentPage: React.FC = () => {
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              Refresh
+              {tr(language, "Refresh", "تحديث")}
             </button>
           </div>
         }
@@ -931,12 +945,16 @@ export const CFOAgentPage: React.FC = () => {
 
       {/* Permanent Compliance Disclaimer */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-700">
-        <span className="font-medium">{CFO_AGENT_DISCLAIMER_EN}</span>
+        <span className="font-medium">
+          {language === "ar"
+            ? "جميع الحسابات المالية والأرقام ناتجة عن محرك حتمي وموثقة بأدلة من الدفاتر الفعلية — بدون تعديل تلقائي على القيود."
+            : CFO_AGENT_DISCLAIMER_EN}
+        </span>
       </div>
 
       {/* Workspace Tabs */}
       <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-3">
-        {TABS.map(({ id, label, icon: Icon }) => {
+        {TABS.map(({ id, label, labelAr, icon: Icon }) => {
           const isActive = activeTab === id;
           return (
             <button
@@ -950,7 +968,7 @@ export const CFOAgentPage: React.FC = () => {
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
-              <span>{label}</span>
+              <span>{language === "ar" ? labelAr : label}</span>
               {id === "approvals" && pendingApprovalsCount > 0 && (
                 <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
                   {pendingApprovalsCount}
@@ -1331,6 +1349,7 @@ export const CFOAgentPage: React.FC = () => {
         <ReportPreview
           run={selectedRun}
           companyName={activeCompany.name}
+          initialLanguage={language}
           onOpenEvidence={handleOpenEvidence}
         />
       )}
