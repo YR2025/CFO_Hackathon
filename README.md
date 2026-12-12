@@ -55,7 +55,7 @@ SmartLedger separates **financial truth** from **narrative reasoning**:
 - **Autonomous CFO Agent Workspace (`/cfo-agent`)**:
   - **Asynchronous Investigation Runs**: Bounded multi-step investigations (`POST /api/v1/cfo-agent/runs`) with live progress polling, cooperative cancellation, run history, and full child-entity persistence.
   - **Sequential Multi-Agent Boardroom**: Four specialized executive perspectives (**CFO**, **Growth Director**, **Risk Officer**, **Operations Director**) executed sequentially (`concurrency = 1`), followed by a deterministic **Moderator Memo** with code-computed `consensus_pct`, disagreements, and explicit modeling assumptions.
-  - **21 Registered Read-Only Financial Tools & Evidence Drawer**: Canonical tool registry (`GET /api/v1/cfo-agent/tools`) with an expandable **Registered Financial Tools** catalog on the Dashboard and clickable `E1..En` evidence chips opening raw tool inputs, outputs, metrics, and record IDs.
+  - **23 Registered Read-Only Financial Tools & Evidence Drawer**: Canonical tool registry (`GET /api/v1/cfo-agent/tools`) with an expandable **Registered Financial Tools** catalog on the Dashboard and clickable `E1..En` evidence chips opening raw tool inputs, outputs, metrics, and record IDs.
   - **Evidence-Verified Bilingual CFO Chat**: Descriptive, diagnostic, and prescriptive financial Q&A in **English and Arabic**, with explicit abstention for missing departments/periods, strict evidence-backed `ACTUAL` / `ESTIMATED` / `SIMULATED` / `UNCLASSIFIED` classification badges, and persisted tenant-scoped history.
   - **Proactive Insights & Findings**: Deterministic top-3 financial insights (`GET /api/v1/cfo-agent/insights?lang=en|ar`) and severity-tagged findings linked directly to evidence.
   - **Scenario Lab (Zero LLM)**: Direct execution of 8 statistical & operations-research tools: **What-If**, **Monte Carlo** (`seed=42`, P5/Median/P95 & target probability), **Holt Linear Trend Forecast** (CI80 band), **LP Budget Optimization**, **Sensitivity Analysis**, **Pareto 80/20**, **SPC I-MR Anomaly Detection**, and **ROI Analysis**.
@@ -83,7 +83,7 @@ flowchart TB
 
     subgraph Agent["Autonomous CFO Agent Runtime"]
         Planner["Intent Planner & Language Detector (EN/AR)"]
-        Registry["21 Read-Only Financial & OR/Stats Tools"]
+        Registry["23 Read-Only Financial & OR/Stats Tools"]
         Verifier["Pure-Code Numeric Evidence Verifier"]
         Synth["Deterministic Synthesizer"]
         Boardroom["Sequential Boardroom<br/>(CFO -> Growth -> Risk -> Ops -> Moderator)"]
@@ -113,7 +113,7 @@ flowchart TB
 ### Key Architectural Guarantees
 1. **Deterministic Calculations Are the Sole Authority**: All KPIs, waterfalls, forecasts, LP allocations, and Monte Carlo simulations are executed by backend Python tools using `Decimal` and deterministic algorithms—never trusted to LLM arithmetic. Every LLM-generated claim is checked by `verifier.py` against cited tool evidence (`E1..En`); unverified numbers are rejected, logged in `verifier_events`, and replaced with verified deterministic templates.
 2. **Strict Tenant Isolation**: `company_id` is always injected from authenticated `TenantContext` (`JWT` + `company_memberships`). Tool payloads and API requests attempting to supply `company_id` are rejected (`400`/`422`).
-3. **Zero Direct LLM Ledger Mutation**: All 21 CFO Agent tools are strictly read-only. Recommendations never alter `transactions`, `cash_flow_entries`, `accounts`, or `budgets`; approved actions execute only allowlisted non-ledger tasks (alerts, flags, review notes, JSON audit packs) with `ledger_mutated: false`.
+3. **Zero Direct LLM Ledger Mutation**: All 23 CFO Agent tools are strictly read-only. Recommendations never alter `transactions`, `cash_flow_entries`, `accounts`, or `budgets`; approved actions execute only allowlisted non-ledger tasks (alerts, flags, review notes, JSON audit packs) with `ledger_mutated: false`.
 
 ---
 
@@ -163,15 +163,33 @@ LOCAL_AI_REQUIRED_ON_STARTUP=false
 ```
 **Safety Precedence Rule:** Process/environment `LOCAL_AI_ENABLED=false` is a **hard server-level override**. Even if a company's database row (`local_ai_configs.enabled`) is `true`, the backend keeps effective Local AI disabled, reports `status: "disabled"`, and makes **zero outbound HTTP requests to Ollama**. Existing DB rows are never silently overwritten.
 
-### Enabling Optional Local AI Safely
+### Enabling Optional Local AI & Downloading the Model (`qwen2.5:1.5b`)
+
 1. **Option 1 — Docker Compose `--profile ai` (Recommended for Docker):**
-   Set `LOCAL_AI_ENABLED=true` and `LOCAL_AI_BASE_URL=http://ollama:11434` in `.env`, then start the stack with the `ai` profile and pull the configured model once into the persistent `smartledger_ollama_models` volume:
+   Ensure `.env` exists (copied from `.env.example`), set `LOCAL_AI_ENABLED=true` and `LOCAL_AI_BASE_URL=http://ollama:11434`, then start the stack with the `ai` profile and pull the model once into the persistent `smartledger_ollama_models` volume:
    ```bash
    docker compose --profile ai up -d --build
    docker exec -it smartledger-ollama ollama pull qwen2.5:1.5b
+   docker exec -it smartledger-ollama ollama list
    ```
-2. **Option 2 — Host-Installed Ollama:**
-   Install [Ollama](https://ollama.com/) locally, pull the model on the host (`ollama pull qwen2.5:1.5b`), set `LOCAL_AI_ENABLED=true`, and configure `LOCAL_AI_BASE_URL=http://127.0.0.1:11434` (or `http://host.docker.internal:11434` when backend runs in Docker on Windows/macOS).
+
+2. **Option 2 — Host-Installed Ollama (Native Python / Local Dev):**
+   - **Install Ollama:** Download and install from [https://ollama.com/download](https://ollama.com/download) (Windows, macOS, or Linux: `curl -fsSL https://ollama.com/install.sh | sh`).
+   - **Pull and verify the model:**
+     ```bash
+     ollama pull qwen2.5:1.5b
+     ollama list
+     ```
+     *(If Ollama is not already running as a background service, start it with `ollama serve` and verify `curl http://127.0.0.1:11434/api/tags`.)*
+   - **Enable in `.env`:** Copy `.env.example` to `.env` in the project root (not `.env.example` alone), set:
+     ```env
+     LOCAL_AI_ENABLED=true
+     LOCAL_AI_BASE_URL=http://127.0.0.1:11434
+     LOCAL_AI_MODEL=qwen2.5:1.5b
+     ```
+     *(Use `LOCAL_AI_BASE_URL=http://host.docker.internal:11434` if the backend runs in Docker while Ollama runs on the host.)*
+   - **Restart the backend server** (`Ctrl + C` in the backend terminal, then re-run `uvicorn`) so it reads the updated `.env`.
+
 3. Verify connectivity in the UI under **Settings → Local AI & Models** (`Test Ollama Connection`) or via `GET /api/v1/local-ai/health`. If Ollama later stops or times out, SmartLedger degrades gracefully to `deterministic_fallback` mode without crashing.
 
 For air-gapped offline installation and GGUF import instructions, see [docs/local-offline-installation.md](docs/local-offline-installation.md).
@@ -263,20 +281,36 @@ docker compose down
 See [Section K. API and Testing](#k-api-and-testing) for exact backend, frontend, typecheck, and build commands.
 
 ### Alternative: Manual Local Development (Without Docker)
-```bash
-# Terminal 1 — Backend (port 8001)
+**Terminal 1 — Backend (port `8001`):**
+```powershell
+# Windows PowerShell
 cd backend
 python -m venv .venv
-# Windows: .\.venv\Scripts\Activate.ps1   |   macOS/Linux: source .venv/bin/activate
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+alembic upgrade head
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
+```
+```bash
+# macOS / Linux
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 alembic upgrade head
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
+```
 
-# Terminal 2 — Frontend (port 5173)
+**Terminal 2 — Frontend (port `5173`):**
+```bash
 cd frontend
 npm install
 npm run dev
 ```
+
+**Restarting after editing `.env`:**
+1. Click inside the running backend terminal window and press `Ctrl + C` to stop Uvicorn.
+2. Re-run `python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8001` (or `docker compose up -d --force-recreate backend` if using Docker).
 
 For dedicated on-premise production servers, inspect `docker-compose.prod.yml` and [docs/local-offline-installation.md](docs/local-offline-installation.md).
 
@@ -404,7 +438,7 @@ SmartLedger/
 │   │           ├── chat.py & insights.py       # Bilingual financial chat & proactive insights
 │   │           ├── approval_service.py         # Safe allowlisted non-ledger approval execution
 │   │           ├── repository.py               # Tenant-scoped CFO Agent persistence
-│   │           ├── tool_registry.py            # Canonical registry of 21 read-only tools
+│   │           ├── tool_registry.py            # Canonical registry of 23 read-only tools
 │   │           └── tools/                      # Overview, revenue/expense, cashflow/budget, PnL,
 │   │                                           # transactions, waterfall, stats, and scenario tools
 │   └── tests/                                  # Pytest suites (isolated SQLite tmp_path fixtures)
@@ -451,7 +485,7 @@ SmartLedger/
 cd backend
 pytest -v
 ```
-To run the complete CFO Agent, Local AI, integration, and reporting suites specifically:
+To run the complete CFO Agent (including v1.2–v1.5 specs), Local AI, integration, and reporting suites specifically:
 ```bash
 cd backend
 pytest -v \
@@ -460,6 +494,9 @@ pytest -v \
   tests/test_cfo_agent_security.py \
   tests/test_cfo_agent_tools.py \
   tests/test_cfo_agent_integration_repairs.py \
+  tests/test_cfo_agent_v12_spec.py \
+  tests/test_cfo_agent_v13_spec.py \
+  tests/test_cfo_agent_v14_v15_spec.py \
   tests/test_p3_cfo_agent_db_and_migration.py \
   tests/test_p3_cfo_agent_m2_runtime_and_approvals.py \
   tests/test_p3_cfo_agent_m3_endpoints_and_report.py \
@@ -467,12 +504,25 @@ pytest -v \
   tests/test_local_ai_and_privacy.py \
   tests/test_api_transactions_and_reports.py
 ```
+
+To run the CFO Agent benchmark script:
+```powershell
+# Windows PowerShell
+cd backend
+$env:PYTHONPATH="."; .\.venv\Scripts\python.exe scripts\run_benchmark.py
+
+# macOS / Linux
+cd backend
+PYTHONPATH=. python3 scripts/run_benchmark.py
+```
 > **Note on Known Phase 1 Baseline Audit Tests:** Running the entire `backend/tests/` directory includes 7 pre-existing `test_audit_*` tests that document known Phase 1 financial-audit findings (KPI drill-down URLs, AR drill-down, importer `outstanding_amount > amount`, paid-with-outstanding conservation, explicit growth KPI fields, quarterly budget proration, and cross-source CSV re-import deduplication), tracked in [docs/financial-accuracy-audit-report.md](docs/financial-accuracy-audit-report.md). All CFO Agent, Local AI, security, import, and reporting suites pass 100%.
 
 ### Running Frontend Tests, Typecheck & Production Build
 ```bash
 cd frontend
 node --test tests/cfo_agent_frontend.test.mjs
+node --test tests/cfo_agent_ui.test.mjs
+node --test tests/cfo_agent_v14.test.mjs
 node --test tests/financial_ui_verification.test.mjs
 npm run typecheck
 npm run build
@@ -500,7 +550,7 @@ npm run build
 - **Multi-Tenant Isolation**: Every financial and CFO Agent table includes `company_id`. Requests require a valid JWT and verified `company_memberships` membership for `X-Company-Id`; cross-tenant lookups return `403` or `404`.
 - **RBAC Enforcement**: `viewer` is strictly read-only; `analyst` can run investigations and send chat queries; `admin`/`owner` are required for approving/rejecting recommendations, deleting runs, modifying Local AI configuration, and running destructive Data Management operations.
 - **Safe Human-in-the-Loop Approvals**: CFO Agent recommendations never directly modify ledger tables. Approved recommendations execute only allowlisted non-ledger actions and are protected against replay with `409 Conflict`.
-- **Read-Only Tools & Prompt-Injection Containment**: All 21 CFO Agent tools are read-only; database/file text is wrapped in `<untrusted_data>` delimiters before optional local LLM calls, and pure-code `verifier.py` enforces numeric grounding.
+- **Read-Only Tools & Prompt-Injection Containment**: All 23 CFO Agent tools are read-only; database/file text is wrapped in `<untrusted_data>` delimiters before optional local LLM calls, and pure-code `verifier.py` enforces numeric grounding.
 - **Zero Cloud AI & Data Sovereignty**: `SMARTLEDGER_DEPLOYMENT_MODE=local` blocks public/cloud AI hosts; `LOCAL_AI_ENABLED=false` hard-disables all outbound Ollama requests.
 - **Secrets Hygiene**: Never commit `.env`, database files (`*.db`), SQL connector credentials, or generated build artifacts (`*.tsbuildinfo`).
 
@@ -508,6 +558,7 @@ npm run build
 
 ## Supporting Documentation
 
+- [Autonomous CFO Agent Runbook (v1.5)](docs/RUNBOOK.md)
 - [REST API Reference](docs/api.md)
 - [Deterministic KPI Definitions](docs/kpi-definitions.md)
 - [Financial KPI Audit Definitions](docs/financial-kpi-audit-definitions.md) & [Accuracy Audit Report](docs/financial-accuracy-audit-report.md)
