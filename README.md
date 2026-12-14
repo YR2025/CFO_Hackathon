@@ -1,4 +1,4 @@
-# SmartLedger — On-Premise Financial Intelligence & Autonomous CFO Agent
+##SmartLedger —- On-Premise Financial Intelligence & Autonomous CFO Agent
 
 SmartLedger is a local-first, on-premise financial intelligence platform combining a **deterministic `Decimal` accounting & analytics core** with an **evidence-verified Autonomous CFO Agent**.
 
