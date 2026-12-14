@@ -2,6 +2,19 @@
 
 SmartLedger is a local-first, on-premise financial intelligence platform combining a **deterministic `Decimal` accounting & analytics core** with an **evidence-verified Autonomous CFO Agent**.
 
+> **TL;DR** — SmartLedger is an on-premise CFO assistant built so an AI never invents a number.
+> Calculations are deterministic (`Decimal`), every claim is tied to a tool-call evidence ID (`E1..En`),
+> and a pure-code verifier rejects figures it cannot trace to evidence. Bilingual (EN / عربي RTL).
+> No cloud AI APIs.
+
+### Quick Demo
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+# open http://localhost:5173 → "Launch Explicit Demo Workspace (EGP)"
+```
+
 Built for finance teams, controllers, FP&A analysts, and SMB/mid-market leadership who require strict data sovereignty, SmartLedger ingests financial records from Excel/CSV files and read-only SQL databases, computes auditable KPIs and variance bridges with zero floating-point drift, and provides bilingual (**English & Arabic**) autonomous root-cause investigations, multi-agent Boardroom analysis, Scenario Lab modeling, and safe human-in-the-loop approvals—without ever sending financial data to external cloud AI APIs.
 
 ---
@@ -10,6 +23,7 @@ Built for finance teams, controllers, FP&A analysts, and SMB/mid-market leadersh
 
 - [A. Project Overview](#a-project-overview)
 - [B. Main Features](#b-main-features)
+- [Design Decisions & Scope](#design-decisions--scope)
 - [C. Architecture](#c-architecture)
 - [D. Technology Stack](#d-technology-stack)
 - [E. Hardware Requirements](#e-hardware-requirements)
@@ -66,6 +80,15 @@ SmartLedger separates **financial truth** from **narrative reasoning**:
 - **Role-Based Access Control (RBAC) & Tenant Isolation**:
   - Multi-tenant workspaces scoped by `company_id` + `X-Company-Id` header and `company_memberships` roles (`owner`, `admin`, `analyst`, `viewer`), with clean state reset on company switching.
   - Explicit **DEMO** vs **LIVE** workspace separation and safe Data Management tools (redacted backups, clear financial data, demo/full reset).
+
+---
+
+## Design Decisions & Scope
+
+- **Single currency per workspace (intentional).** There is no FX conversion. Currencies are isolated (`EGP`, `USD`, `EUR`, `GBP`, `SAR`, `AED`) so figures are never mixed silently.
+- **"Autonomous" means bounded and evidence-gated.** Runs are limited by `CFO_AGENT_MAX_STEPS`, `CFO_AGENT_MAX_TOOL_CALLS` and a hard timeout (`CFO_AGENT_RUN_TIMEOUT_SECONDS`). All tools are read-only; the agent never writes to the ledger.
+- **Verifier scope.** The verifier checks that numbers in claims match cited tool evidence. It does not validate causal wording; causal statements are limited to what the evidence tools compute (e.g., variance bridges and waterfalls).
+- **Local AI is optional.** With `LOCAL_AI_ENABLED=false` the full application, including the Boardroom, runs deterministically with zero outbound Ollama calls.
 
 ---
 
@@ -259,12 +282,11 @@ docker compose ps
 # Check backend health endpoint
 curl http://localhost:8001/health
 ```
-Expected response:
+Expected response (fields may vary slightly by version):
 ```json
 {
   "status": "ok",
   "service": "SmartLedger",
-  "phase": 1,
   "deployment_mode": "local",
   "local_ai_enabled": false,
   "deterministic_only": true
@@ -274,7 +296,7 @@ Expected response:
 ### 7. Access the Application & API Docs
 - **Frontend Web App**: `http://localhost:5173`
 - **Swagger / OpenAPI Docs**: `http://localhost:8001/docs`
-- **Explicit Demo Workspace** (when `AUTO_SEED_DEMO=true`): Click **Launch Explicit Demo Workspace (EGP)** on the login page, or sign in with `cfo@smartledger.demo` / `SmartLedgerDemo2026!`.
+- **Demo workspace** (when `AUTO_SEED_DEMO=true`): use **Launch Explicit Demo Workspace (EGP)** on the login page. Demo credentials must be changed for any shared or public deployment.
 
 ### 8. Stop Services Safely (Preserving Database Data)
 ```bash
@@ -332,6 +354,8 @@ cd ..\backend
 winget install Cloudflare.cloudflared
 cloudflared tunnel --url http://127.0.0.1:8001
 ```
+> ⚠️ **Demo use only.** The Cloudflare Quick Tunnel exposes the app to the internet and is an outbound connection, outside the on-premise guarantee. Change the demo password first, stop the tunnel when done, and never use it with real financial data.
+
 *(A ready-to-upload 12-row demo Excel workbook is also included at `backend/sample_data/SmartLedger_Hackathon_Demo_2026.xlsx`.)*
 
 For dedicated on-premise production servers, inspect `docker-compose.prod.yml` and [docs/local-offline-installation.md](docs/local-offline-installation.md).
@@ -469,9 +493,8 @@ SmartLedger/
     ├── package.json
     ├── vite.config.ts
     ├── tsconfig.json
-    ├── tests/
-    │   ├── cfo_agent_frontend.test.mjs         # 28 CFO Agent, Executive Report, Date Picker, Auth tests
-    │   └── financial_ui_verification.test.mjs  # Phase 1 financial UI verification tests
+    ├── tests/                                  # *.test.mjs — CFO Agent, Executive Report, Date Picker, Auth,
+    │                                           # and Phase 1 financial UI verification tests
     └── src/
         ├── App.tsx                             # Router & protected layout
         ├── types/api.ts                        # Strongly typed backend API contracts
@@ -537,19 +560,16 @@ $env:PYTHONPATH="."; .\.venv\Scripts\python.exe scripts\run_benchmark.py
 cd backend
 PYTHONPATH=. python3 scripts/run_benchmark.py
 ```
-> **Note on Known Phase 1 Baseline Audit Tests:** Running the entire `backend/tests/` directory includes 7 pre-existing `test_audit_*` tests that document known Phase 1 financial-audit findings (KPI drill-down URLs, AR drill-down, importer `outstanding_amount > amount`, paid-with-outstanding conservation, explicit growth KPI fields, quarterly budget proration, and cross-source CSV re-import deduplication), tracked in [docs/financial-accuracy-audit-report.md](docs/financial-accuracy-audit-report.md). All CFO Agent, Local AI, security, import, and reporting suites pass 100%.
+> **Known baseline findings.** Seven `test_audit_*` tests document open Phase 1 financial-audit findings (KPI drill-down URLs, AR drill-down, importer `outstanding_amount > amount`, paid-with-outstanding conservation, growth KPI fields, quarterly budget proration, cross-source CSV re-import deduplication). They are tracked in [docs/financial-accuracy-audit-report.md](docs/financial-accuracy-audit-report.md) and are planned fixes. All CFO Agent, Local AI, security, import, and reporting suites pass.
 
 ### Running Frontend Tests, Typecheck & Production Build
 ```bash
 cd frontend
-node --test tests/cfo_agent_frontend.test.mjs
-node --test tests/cfo_agent_ui.test.mjs
-node --test tests/cfo_agent_v14.test.mjs
-node --test tests/financial_ui_verification.test.mjs
+node --test tests/*.test.mjs
 npm run typecheck
 npm run build
 ```
-> **Note:** `cfo_agent_frontend.test.mjs` passes 28/28. `financial_ui_verification.test.mjs` includes 3 pre-existing Phase 1 `AUDIT FINDING` assertions (chart >6-slice aggregation and KPI drill-down `status=posted` filters) tracked alongside the backend audit findings in [docs/financial-accuracy-audit-report.md](docs/financial-accuracy-audit-report.md).
+> **Note:** `financial_ui_verification.test.mjs` includes 3 pre-existing Phase 1 `AUDIT FINDING` assertions (chart >6-slice aggregation and KPI drill-down `status=posted` filters) tracked alongside the backend audit findings in [docs/financial-accuracy-audit-report.md](docs/financial-accuracy-audit-report.md).
 
 ---
 
@@ -561,6 +581,8 @@ npm run build
 | **Missing Alembic revision / `Can't locate revision identified by ...`** | Stale backend Docker image built from an older branch or commit. Rebuild from the current repository: `docker compose up -d --build backend`. Check revision with `docker exec smartledger-backend alembic current`. **Do not delete database volumes (`down -v`) as a routine fix.** |
 | **PostgreSQL connection failure** | Ensure `smartledger-postgres` is healthy. From host tools, connect to `127.0.0.1:5433`; inside Docker containers, use hostname `postgres:5432`. Confirm `POSTGRES_USER` and `POSTGRES_PASSWORD` match the existing volume. |
 | **Ollama unavailable or `Local AI: disabled`** | When `LOCAL_AI_ENABLED=false`, `status: "disabled"` is intentional and makes zero outbound calls. To enable Ollama in Docker, set `LOCAL_AI_ENABLED=true` and `LOCAL_AI_BASE_URL=http://ollama:11434`, start with `docker compose --profile ai up -d`, and pull the model (`docker exec -it smartledger-ollama ollama pull qwen2.5:1.5b`). |
+| **CFO Agent run times out with Local AI on** | CPU-only hosts can exceed the run timeout (4 roles + moderator). Raise `CFO_AGENT_RUN_TIMEOUT_SECONDS` and `LOCAL_AI_TIMEOUT_SECONDS`, or keep `LOCAL_AI_ENABLED=false` (deterministic mode). |
+| **Backend killed (OOM) on large uploads** | Raise `mem_limit` for `backend` in `docker-compose.yml` and re-run `docker compose up -d`. |
 | **Port conflicts (`5173`, `8001`, `5433`, `11434`)** | SmartLedger avoids host ports `8000` and `5432` by default. If another service uses `5173`, `8001`, `5433`, or `11434`, stop the conflicting service or remap host ports in `docker-compose.yml` (and update `VITE_API_BASE_URL` / `CORS_ORIGINS` accordingly). |
 | **Slow performance or OOM on 8 GB RAM hosts** | Run without the `--profile ai` Ollama container (`LOCAL_AI_ENABLED=false`), close heavy host apps, and ensure WSL2 memory limits in `%USERPROFILE%\.wslconfig` are balanced. |
 | **Frontend cannot reach backend (CORS or network error)** | Confirm backend responds on `http://localhost:8001/health`, `VITE_API_BASE_URL=http://localhost:8001/api/v1`, and `CORS_ORIGINS` includes `http://localhost:5173,http://127.0.0.1:5173`. Rebuild/restart frontend if `.env` changed. |
@@ -574,7 +596,7 @@ npm run build
 - **Safe Human-in-the-Loop Approvals**: CFO Agent recommendations never directly modify ledger tables. Approved recommendations execute only allowlisted non-ledger actions and are protected against replay with `409 Conflict`.
 - **Read-Only Tools & Prompt-Injection Containment**: All 23 CFO Agent tools are read-only; database/file text is wrapped in `<untrusted_data>` delimiters before optional local LLM calls, and pure-code `verifier.py` enforces numeric grounding.
 - **Zero Cloud AI & Data Sovereignty**: `SMARTLEDGER_DEPLOYMENT_MODE=local` blocks public/cloud AI hosts; `LOCAL_AI_ENABLED=false` hard-disables all outbound Ollama requests.
-- **Secrets Hygiene**: Never commit `.env`, database files (`*.db`), SQL connector credentials, or generated build artifacts (`*.tsbuildinfo`).
+- **Secrets Hygiene**: Never commit `.env`, database files (`*.db`), SQL connector credentials, or generated build artifacts (`*.tsbuildinfo`). Replace all `CHANGE_ME` placeholders before any shared or production deployment.
 
 ---
 
